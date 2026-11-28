@@ -24,6 +24,7 @@
     session=undefined;
     coachRole=false;
     allowedActions=[];
+    document.dispatchEvent(new Event('workstation-role-changed'));
     for(const id of ['attendance','equipment','ledger','dues','contacts','openBrief','openFinanceReview','loadCloud']) $(id).hidden=true;
     for(const button of document.querySelectorAll('#workstationNav [data-view]'))button.hidden=!publicViews.includes(button.dataset.view);
     $('racePublishSettings').hidden=true;
@@ -42,6 +43,9 @@
     leave_stale:'申請已處理或已撤回，請重新整理。',
     leave_attendance_conflict:'正式差勤已有紀錄，請先核對。',
     invalid_period:'請確認日期、時段和申請類型。',
+    weekly_recipient:'請確認 Google 帳號是否唯一登錄於車隊通訊錄。',
+    weekly_invalid:'請確認週報草稿和通訊錄姓名相符，並核對日期及欄位。',
+    weekly_binding_conflict:'此帳號或 Intervals 選手 ID 已有其他綁定，請先核對。',
     busy:'資料正在儲存，請稍後重試。'
    }[result.error]||'無法完成這項操作，請重新核對資料。');
   }
@@ -80,6 +84,7 @@
   if (!profile || (!profile.actions.length && profile.role!=='treasurer')) throw new Error('此帳號的工作站功能尚未開通。');
   session=result.session;
   allowedActions=profile.actions;
+  document.dispatchEvent(new Event('workstation-role-changed'));
   control.hidden=true;
   const views = ['attendance','equipment'].filter(view=>profile.actions.includes(view+'.read'));
   const isCoach = profile.level === 3;

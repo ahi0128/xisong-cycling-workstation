@@ -1,19 +1,20 @@
 // Script properties: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI,
 // WORKSTATION_BOOK_ID, WORKSTATION_ROLES (JSON object mapping Google email to role).
 // Configure privately in Apps Script. Never put these values in the Pages frontend.
+const WEEKLY_SELF = 'weekly.self';
 const LEAVE_SELF = ['leave.read','leave.submit','leave.withdraw'];
 const LEAVE_REVIEW = ['leave.board','leave.review'];
 const BRIEF_ACTIONS = ['brief.read','brief.write'];
 const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borrow','equipment.return','equipment.editAsset','equipment.editLoan','equipment.removeAsset'];
 const WORKSTATION_ACCESS = Object.freeze({
-  member: ['brief.read', ...LEAVE_SELF],
-  coach: ['attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  assistant: ['attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  secretary: ['attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
-  captain: [...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
-  deputy: [...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
-  treasurer: ['brief.read', ...LEAVE_SELF],
-  manager: [...EQUIPMENT_ACTIONS, 'brief.read', ...LEAVE_SELF]
+  member: [WEEKLY_SELF, 'brief.read', ...LEAVE_SELF],
+  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  secretary: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
+  captain: [WEEKLY_SELF, ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
+  deputy: [WEEKLY_SELF, ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
+  treasurer: [WEEKLY_SELF, 'brief.read', ...LEAVE_SELF],
+  manager: [WEEKLY_SELF, ...EQUIPMENT_ACTIONS, 'brief.read', ...LEAVE_SELF]
 });
 const WORKSTATION_SESSIONS = ['晨操', '下午訓練', '週六團練', '其他'];
 const WORKSTATION_ATTENDANCE = ['', '到課', '缺課', '遲到', '早退', '遲到及早退', '請假'];
@@ -40,6 +41,7 @@ function doPost(event) {
     if (!profile) return workstationJson_({error:'forbidden'});
     if (request.action === 'profile') return workstationJson_({profile});
     if (!profile.actions.includes(request.action)) return workstationJson_({error:'forbidden'});
+    if (request.action.startsWith('weekly.')) return workstationJson_(weeklyReports_(request, email, profile, props));
     if (request.action === 'report.publish') return workstationJson_(requestWorkstationReport_(request.month, props));
     if (!request.action.startsWith('attendance.')) return workstationJson_(workstationFeature_(request, profile, props));
     if (!workstationValidDate_(request.date) || !WORKSTATION_SESSIONS.includes(request.period))
@@ -495,5 +497,138 @@ function workstationLeave_(request, profile, book, today) {
     sheet.getRange(index + 1, 7, 1, 4).setNumberFormat('@')
       .setValues([[status,row[7],name || profile.role,new Date().toISOString()]]);
     return {saved:1};
+  });
+}
+
+
+const WEEKLY_BINDINGS = ['Google Email','Intervals 選手 ID','狀態','通訊錄姓名'];
+const WEEKLY_REPORTS = ['Google Email','Intervals 選手 ID','週結束','發布資料'];
+const WEEKLY_REPORT_STORE = 'PERSONAL_WEEKLY_REPORT_BOOK_ID';
+
+function weeklyActiveStudent_(email, props) {
+  const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+  const sheet = book.getSheetByName('車隊通訊錄');
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getDisplayValues();
+  const matches = rows.filter(row => row[6].trim().toLowerCase() === email && row[0].trim());
+  if (matches.length !== 1) return null;
+  const name = matches[0][0].trim();
+  return rows.filter(row => row[0].trim() === name).length === 1 ? name : null;
+}
+
+function weeklySheetRows_(sheet) {
+  return sheet.getDataRange().getDisplayValues().slice(1);
+}
+
+function weeklyWriteRow_(sheet, row, values) {
+  const maxRows = sheet.getMaxRows();
+  if (row > maxRows) sheet.insertRowsAfter(maxRows, row - maxRows);
+  const range = sheet.getRange(row, 1, 1, values.length);
+  range.setNumberFormat('@').setValues([values]);
+}
+
+function weeklyCleanReport_(input) {
+  const validDay = day => typeof day === 'string' && workstationValidDate_(day);
+  if (!input || input.schema !== 1 || !/^i[0-9]{1,20}$/.test(input.athleteId) ||
+      !validDay(input.weekStart) || !validDay(input.weekEnd) || !validDay(input.asOf) ||
+      input.asOf < input.weekStart || input.asOf > input.weekEnd ||
+      new Date(input.weekEnd + 'T00:00:00Z') - new Date(input.weekStart + 'T00:00:00Z') !== 518400000 ||
+      new Date(input.weekStart + 'T00:00:00Z').getUTCDay() !== 1 ||
+      !Array.isArray(input.sessions) || input.sessions.length > 80 ||
+      !Array.isArray(input.trend) || input.trend.length !== 4) return null;
+  const t = (value, limit = 100) => typeof value === 'string' ? value.slice(0, limit) : '';
+  const n = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+  const metrics = input.metrics || {};
+  const recovery = input.recovery || {};
+  return {
+    schema:1, athleteId:input.athleteId,
+    weekStart:input.weekStart, weekEnd:input.weekEnd, asOf:input.asOf,
+    discipline:t(input.discipline), plan:t(input.plan),
+    metrics:Object.fromEntries(['plannedSessions','matchedSessions','restrictedActivities','readableActivities',
+      'plannedHours','readableHours','plannedLoad','readableLoad','distanceKm','lowIntensity','midIntensity','highIntensity'].map(key => [key,n(metrics[key])])),
+    recovery:Object.fromEntries(['sleepHours','hrv','restingHeartRate','hrvDays','restingHeartRateDays',
+      'pairedDays','hrvBaseline','restingHeartRateBaseline','sleepBaseline'].map(key => [key,n(recovery[key])])),
+    sessions:input.sessions.map(row => ({
+      date:t(row?.date,10), name:t(row?.name,160), result:t(row?.result,40),
+      plannedMinutes:n(row?.plannedMinutes), actualMinutes:n(row?.actualMinutes),
+      plannedLoad:n(row?.plannedLoad), actualLoad:n(row?.actualLoad),
+    })),
+    trend:input.trend.map(row => ({
+      weekEnd:t(row?.weekEnd,10), discipline:t(row?.discipline), hours:n(row?.hours),
+      load:n(row?.load), ctl:n(row?.ctl), atl:n(row?.atl), tsb:n(row?.tsb), sleepHours:n(row?.sleepHours), hrv:n(row?.hrv),
+      restingHeartRate:n(row?.restingHeartRate),
+    })),
+  };
+}
+
+function weeklyReports_(request, email, profile, props) {
+  const bookId = props.getProperty(WEEKLY_REPORT_STORE);
+  if (request.action === 'weekly.self') {
+    const name = weeklyActiveStudent_(email, props);
+    if (!bookId || !name) return {reports:[], reason:'unbound'};
+    const store = SpreadsheetApp.openById(bookId);
+    const bindingSheet = store.getSheetByName('帳號綁定');
+    const reportSheet = store.getSheetByName('已發週報');
+    if (!bindingSheet || !reportSheet) return {reports:[], reason:'unbound'};
+    const bindings = weeklySheetRows_(bindingSheet).filter(row => row[0] === email);
+    if (bindings.length !== 1 || bindings[0][2] !== '啟用' || bindings[0][3] !== name) return {reports:[], reason:'unbound'};
+    const athleteId = bindings[0][1];
+    const rows = weeklySheetRows_(reportSheet)
+      .filter(row => row[0] === email && row[1] === athleteId)
+      .sort((a,b) => b[2].localeCompare(a[2])).slice(0,12);
+    return {name, reports:rows.map(row => JSON.parse(row[3]))};
+  }
+
+  if (profile.role !== 'coach') return {error:'forbidden'};
+  const recipient = typeof request.recipient === 'string' ? request.recipient.trim().toLowerCase() : '';
+  if (!/^[a-z0-9][a-z0-9._%+\-]*@[a-z0-9.\-]+\.[a-z]{2,}$/.test(recipient) ||
+      recipient.length > 254) return {error:'weekly_recipient'};
+  if (request.action === 'weekly.disable') {
+    if (!bookId) return {disabled:false};
+    return workstationLocked_(() => {
+      const sheet = SpreadsheetApp.openById(bookId).getSheetByName('帳號綁定');
+      if (!sheet) return {disabled:false};
+      const rows = weeklySheetRows_(sheet);
+      const index = rows.findIndex(row => row[0] === recipient);
+      if (index < 0) return {disabled:false};
+      weeklyWriteRow_(sheet, index + 2, [recipient,rows[index][1],'停用',rows[index][3]]);
+      return {disabled:true};
+    });
+  }
+  if (request.action !== 'weekly.publish') return {error:'forbidden'};
+  const student = weeklyActiveStudent_(recipient, props);
+  if (!student) return {error:'weekly_recipient'};
+  const report = weeklyCleanReport_(request.report);
+  const draftName = typeof request.report?.displayName === 'string'
+    ? request.report.displayName.trim().replace(/^西松\s*/, '') : '';
+  if (!report || draftName !== student || typeof request.coachNote !== 'string' || request.coachNote.length > 500 ||
+      typeof request.confirmName !== 'string' || request.confirmName.trim() !== student)
+    return {error:'weekly_invalid'};
+  report.coachNote = request.coachNote.trim();
+  const payload = JSON.stringify(report);
+  if (payload.length > 27000) return {error:'weekly_invalid'};
+  return workstationLocked_(() => {
+    const currentId = props.getProperty(WEEKLY_REPORT_STORE);
+    const store = currentId ? SpreadsheetApp.openById(currentId) : SpreadsheetApp.create('西松車隊個人週報（教練專用）');
+    if (!currentId) {
+      store.getSheets()[0].setName('帳號綁定').getRange(1, 1, 1, WEEKLY_BINDINGS.length).setValues([WEEKLY_BINDINGS]);
+      store.insertSheet('已發週報').getRange(1, 1, 1, WEEKLY_REPORTS.length).setValues([WEEKLY_REPORTS]);
+      SpreadsheetApp.flush();
+      props.setProperty(WEEKLY_REPORT_STORE, store.getId());
+    }
+    const bindingSheet = workstationSheet_(store, '帳號綁定', WEEKLY_BINDINGS);
+    const reportSheet = workstationSheet_(store, '已發週報', WEEKLY_REPORTS);
+    const bindings = weeklySheetRows_(bindingSheet);
+    const index = bindings.findIndex(row => row[0] === recipient);
+    if (bindings.some(row => row[1] === report.athleteId && row[0] !== recipient) ||
+        (index >= 0 && (bindings[index][1] !== report.athleteId || bindings[index][3] !== student))) return {error:'weekly_binding_conflict'};
+    const reportIndex = weeklySheetRows_(reportSheet)
+      .findIndex(row => row[0] === recipient && row[1] === report.athleteId && row[2] === report.weekEnd);
+    weeklyWriteRow_(reportSheet, reportIndex < 0 ? reportSheet.getLastRow() + 1 : reportIndex + 2,
+      [recipient,report.athleteId,report.weekEnd,payload]);
+    weeklyWriteRow_(bindingSheet, index < 0 ? bindingSheet.getLastRow() + 1 : index + 2,
+      [recipient,report.athleteId,'啟用',student]);
+    SpreadsheetApp.flush();
+    return {published:true,name:student,weekEnd:report.weekEnd};
   });
 }
