@@ -505,6 +505,11 @@ const WEEKLY_BINDINGS = ['Google Email','Intervals 選手 ID','狀態','通訊�
 const WEEKLY_REPORTS = ['Google Email','Intervals 選手 ID','週結束','發布資料'];
 const WEEKLY_REPORT_STORE = 'PERSONAL_WEEKLY_REPORT_BOOK_ID';
 
+function weeklyRosterName_(value) {
+  return value.replace(/\s+/g, '').replace(/^西松(?:高中|高級中學)?|西松$/g, '')
+    .replace(/^([\u4E00-\u9FFF]+)[a-z]+$/i, '$1');
+}
+
 function weeklyActiveStudent_(email, props) {
   const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
   const sheet = book.getSheetByName('車隊通訊錄');
@@ -513,7 +518,7 @@ function weeklyActiveStudent_(email, props) {
   const matches = rows.filter(row => row[6].trim().toLowerCase() === email && row[0].trim());
   if (matches.length !== 1) return null;
   const name = matches[0][0].trim();
-  return rows.filter(row => row[0].trim() === name).length === 1 ? name : null;
+  return rows.filter(row => weeklyRosterName_(row[0]) === weeklyRosterName_(name)).length === 1 ? name : null;
 }
 
 function weeklySheetRows_(sheet) {
@@ -600,8 +605,8 @@ function weeklyReports_(request, email, profile, props) {
   if (!student) return {error:'weekly_recipient'};
   const report = weeklyCleanReport_(request.report);
   const draftName = typeof request.report?.displayName === 'string'
-    ? request.report.displayName.trim().replace(/^西松\s*/, '') : '';
-  if (!report || draftName !== student || typeof request.coachNote !== 'string' || request.coachNote.length > 500 ||
+    ? weeklyRosterName_(request.report.displayName) : '';
+  if (!report || !draftName || draftName !== weeklyRosterName_(student) || typeof request.coachNote !== 'string' || request.coachNote.length > 500 ||
       typeof request.confirmName !== 'string' || request.confirmName.trim() !== student)
     return {error:'weekly_invalid'};
   report.coachNote = request.coachNote.trim();

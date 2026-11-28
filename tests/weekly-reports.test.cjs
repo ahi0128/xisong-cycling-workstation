@@ -71,7 +71,7 @@ test('public and non-coach sessions cannot publish individual reports', () => {
 
 test('a member can view only published reports bound to their own email', () => {
  const {call,publish,contacts} = setup();
- assert.equal(publish(0,'a','i1','甲').published,true);
+ assert.equal(publish(0,'a','i1','甲',{displayName:'西松高中 甲 aka'}).published,true);
  assert.deepEqual(call(2,'weekly.self',{athleteId:'i1',recipient:'a@example.com'}).reports,[]);
  assert.equal(publish(0,'b','i2','乙').published,true);
  const report = call(1,'weekly.self',{athleteId:'i2'}).reports[0];
