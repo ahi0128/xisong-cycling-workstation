@@ -516,9 +516,21 @@ function weeklyDirectory_(props) {
   const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
   const sheet = book.getSheetByName('車隊通訊錄');
   if (!sheet || sheet.getLastRow() < 2) return [];
+  const accounts = JSON.parse(props.getProperty('WORKSTATION_ROLES') || '{}');
+  const studentRoles = new Set(['member','secretary','captain','deputy','treasurer','manager']);
+  const logins = Object.entries(accounts)
+    .map(([email, profile]) => ({email:email.trim().toLowerCase(), role:profile?.role,
+      key:typeof profile?.name === 'string' ? weeklyRosterName_(profile.name) : ''}))
+    .filter(login => login.key && studentRoles.has(login.role) && weeklyEmail_(login.email));
   return sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getDisplayValues()
     .filter(row => row[0].trim())
-    .map(row => ({name:row[0].trim(), key:weeklyRosterName_(row[0]), email:row[6].trim().toLowerCase()}));
+    .map(row => {
+      const key = weeklyRosterName_(row[0]);
+      const listed = row[6].trim().toLowerCase();
+      const matches = listed ? [] : logins.filter(login => login.key === key);
+      return {name:row[0].trim(), key, email:listed || (matches.length === 1 ? matches[0].email : ''),
+        accountConflict:matches.length > 1};
+    });
 }
 
 function weeklyActiveStudent_(email, props) {
@@ -727,6 +739,7 @@ function weeklyCandidates_(store, weekEnd, props) {
     let status = 'ready';
     if (!people.length) status = '名冊已移除';
     else if (pointsElsewhere || !hasMatch || keys.filter(name => name === key).length !== 1) status = '姓名或週報重複';
+    else if (person.accountConflict) status = 'Google 帳號重複';
     else if (!weeklyEmail_(person.email)) status = '缺有效 Google 帳號';
     else if (directory.filter(other => other.email === person.email).length !== 1) status = 'Google 帳號重複';
     else if (bindings.some(row =>

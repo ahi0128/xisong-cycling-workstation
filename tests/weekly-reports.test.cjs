@@ -160,3 +160,24 @@ test('a previously confirmed athlete ID still matches after a harmless display-n
  assert.equal(preview.rows.find(row=>row.id==='i1').email,'a@example.com');
  assert.equal(preview.rows.find(row=>row.id==='i1').status,'ready');
 });
+
+test('an explicitly named student login can fill a blank directory email', () => {
+ const {call,contacts,settings} = setup();
+ contacts[1][6] = '';
+ const accounts = JSON.parse(settings.WORKSTATION_ROLES);
+ accounts['a@example.com'] = {role:'captain',name:'甲'};
+ accounts['other@example.com'] = {role:'assistant',name:'甲'};
+ settings.WORKSTATION_ROLES = JSON.stringify(accounts);
+ assert.equal(call(0,'weekly.stage',{drafts:[queueDraft('i1','西松甲')]}).staged,1);
+ let preview = call(0,'weekly.preview');
+ assert.equal(preview.rows.find(row=>row.id==='i1').email,'a@example.com');
+ accounts['other@example.com'] = {role:'deputy',name:'甲'};
+ settings.WORKSTATION_ROLES = JSON.stringify(accounts);
+ assert.equal(call(0,'weekly.preview').rows.find(row=>row.id==='i1').status,'Google 帳號重複');
+ assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[selectionFor(preview.rows.find(row=>row.id==='i1'))]}).error,'weekly_stale');
+ delete accounts['other@example.com'];
+ settings.WORKSTATION_ROLES = JSON.stringify(accounts);
+ preview = call(0,'weekly.preview');
+ assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[selectionFor(preview.rows.find(row=>row.id==='i1'))]}).published,1);
+ assert.equal(call(1,'weekly.self').reports[0].athleteId,'i1');
+});
