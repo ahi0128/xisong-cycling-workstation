@@ -8,7 +8,7 @@ const BRIEF_ACTIONS = ['brief.read','brief.write'];
 const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borrow','equipment.return','equipment.editAsset','equipment.editLoan','equipment.removeAsset'];
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'brief.read', ...LEAVE_SELF],
-  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
@@ -22,9 +22,11 @@ const WORKSTATION_ATTENDANCE = ['', '到課', '缺課', '遲到', '早退', '遲
 function doPost(event) {
   try {
     const body = event && event.postData && event.postData.contents;
-    if (!body || body.length > 32000) return workstationJson_({error:'invalid_request'});
+    if (!body || body.length > 1200000) return workstationJson_({error:'invalid_request'});
     const request = JSON.parse(body);
     const props = PropertiesService.getScriptProperties();
+    if (request.action === 'weekly.ingest') return workstationJson_(weeklyIngest_(request, props));
+    if (body.length > 32000 && request.action !== 'weekly.stage') return workstationJson_({error:'invalid_request'});
     const cache = CacheService.getScriptCache();
     if (request.action === 'login') {
       const email = workstationExchange_(request, props);
@@ -510,15 +512,35 @@ function weeklyRosterName_(value) {
     .replace(/^([\u4E00-\u9FFF]+)[a-z]+$/i, '$1');
 }
 
-function weeklyActiveStudent_(email, props) {
+function weeklyDirectory_(props) {
   const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
   const sheet = book.getSheetByName('車隊通訊錄');
-  if (!sheet || sheet.getLastRow() < 2) return null;
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getDisplayValues();
-  const matches = rows.filter(row => row[6].trim().toLowerCase() === email && row[0].trim());
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getDisplayValues()
+    .filter(row => row[0].trim())
+    .map(row => ({name:row[0].trim(), key:weeklyRosterName_(row[0]), email:row[6].trim().toLowerCase()}));
+}
+
+function weeklyActiveStudent_(email, props) {
+  const rows = weeklyDirectory_(props);
+  const matches = rows.filter(row => row.email === email);
   if (matches.length !== 1) return null;
-  const name = matches[0][0].trim();
-  return rows.filter(row => weeklyRosterName_(row[0]) === weeklyRosterName_(name)).length === 1 ? name : null;
+  return rows.filter(row => row.key === matches[0].key).length === 1 ? matches[0].name : null;
+}
+
+function weeklyEmail_(email) {
+  return email.length <= 254 && /^[a-z0-9][a-z0-9._%+\-]*@[a-z0-9.\-]+\.[a-z]{2,}$/.test(email);
+}
+
+function weeklyStore_(props) {
+  const currentId = props.getProperty(WEEKLY_REPORT_STORE);
+  if (currentId) return SpreadsheetApp.openById(currentId);
+  const store = SpreadsheetApp.create('西松車隊個人週報（教練專用）');
+  store.getSheets()[0].setName('帳號綁定').getRange(1, 1, 1, WEEKLY_BINDINGS.length).setValues([WEEKLY_BINDINGS]);
+  store.insertSheet('已發週報').getRange(1, 1, 1, WEEKLY_REPORTS.length).setValues([WEEKLY_REPORTS]);
+  SpreadsheetApp.flush();
+  props.setProperty(WEEKLY_REPORT_STORE, store.getId());
+  return store;
 }
 
 function weeklySheetRows_(sheet) {
@@ -585,9 +607,10 @@ function weeklyReports_(request, email, profile, props) {
   }
 
   if (profile.role !== 'coach') return {error:'forbidden'};
+  if (['weekly.preview','weekly.stage','weekly.approve'].includes(request.action))
+    return weeklyQueue_(request, props);
   const recipient = typeof request.recipient === 'string' ? request.recipient.trim().toLowerCase() : '';
-  if (!/^[a-z0-9][a-z0-9._%+\-]*@[a-z0-9.\-]+\.[a-z]{2,}$/.test(recipient) ||
-      recipient.length > 254) return {error:'weekly_recipient'};
+  if (!weeklyEmail_(recipient)) return {error:'weekly_recipient'};
   if (request.action === 'weekly.disable') {
     if (!bookId) return {disabled:false};
     return workstationLocked_(() => {
@@ -613,14 +636,7 @@ function weeklyReports_(request, email, profile, props) {
   const payload = JSON.stringify(report);
   if (payload.length > 27000) return {error:'weekly_invalid'};
   return workstationLocked_(() => {
-    const currentId = props.getProperty(WEEKLY_REPORT_STORE);
-    const store = currentId ? SpreadsheetApp.openById(currentId) : SpreadsheetApp.create('西松車隊個人週報（教練專用）');
-    if (!currentId) {
-      store.getSheets()[0].setName('帳號綁定').getRange(1, 1, 1, WEEKLY_BINDINGS.length).setValues([WEEKLY_BINDINGS]);
-      store.insertSheet('已發週報').getRange(1, 1, 1, WEEKLY_REPORTS.length).setValues([WEEKLY_REPORTS]);
-      SpreadsheetApp.flush();
-      props.setProperty(WEEKLY_REPORT_STORE, store.getId());
-    }
+    const store = weeklyStore_(props);
     const bindingSheet = workstationSheet_(store, '帳號綁定', WEEKLY_BINDINGS);
     const reportSheet = workstationSheet_(store, '已發週報', WEEKLY_REPORTS);
     const bindings = weeklySheetRows_(bindingSheet);
@@ -635,5 +651,133 @@ function weeklyReports_(request, email, profile, props) {
       [recipient,report.athleteId,'啟用',student]);
     SpreadsheetApp.flush();
     return {published:true,name:student,weekEnd:report.weekEnd};
+  });
+}
+
+const WEEKLY_QUEUE_HEADERS = ['週結束','Intervals 選手 ID','草稿','版本'];
+const WEEKLY_QUEUE_TAB = '待確認週報';
+const WEEKLY_INGEST_SECRET = 'WEEKLY_INGEST_SECRET';
+
+function weeklyIngest_(request, props) {
+  const secret = props.getProperty(WEEKLY_INGEST_SECRET);
+  const {timestamp, payload, signature} = request;
+  if (!secret || !Number.isSafeInteger(timestamp) || Math.abs(Date.now() - timestamp) > 600000 ||
+      typeof payload !== 'string' || typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature))
+    return {error:'forbidden'};
+  const expected = Utilities.computeHmacSha256Signature(timestamp + '.' + payload, secret, Utilities.Charset.UTF_8)
+    .map(byte => (byte & 255).toString(16).padStart(2,'0')).join('');
+  let difference = 0;
+  for (let i = 0; i < expected.length; i++) difference |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  if (difference !== 0) return {error:'forbidden'};
+  return weeklyStage_(JSON.parse(payload), props);
+}
+
+function weeklyStage_(input, props) {
+  if (!Array.isArray(input) || !input.length || input.length > 80) return {error:'weekly_invalid'};
+  const batches = input.map(draft => {
+    const report = weeklyCleanReport_(draft);
+    const name = typeof draft?.displayName === 'string' ? draft.displayName.trim().slice(0,100) : '';
+    return report && name ? {...report, displayName:name} : null;
+  });
+  if (batches.some(item => !item) || new Set(batches.map(item => item.athleteId)).size !== batches.length ||
+      new Set(batches.map(item => item.weekEnd)).size !== 1 ||
+      batches.some(item => JSON.stringify(item).length > 27000)) return {error:'weekly_invalid'};
+  return workstationLocked_(() => {
+    const directory = weeklyDirectory_(props);
+    const bookId = props.getProperty(WEEKLY_REPORT_STORE);
+    const previous = bookId ? SpreadsheetApp.openById(bookId) : null;
+    const bindings = previous ? weeklySheetRows_(workstationSheet_(previous,'帳號綁定',WEEKLY_BINDINGS)) : [];
+    const relevant = batches.filter(item => directory.some(person => person.key === weeklyRosterName_(item.displayName)) ||
+      bindings.some(row => row[1] === item.athleteId));
+    if (!relevant.length) return {staged:0, weekEnd:batches[0].weekEnd};
+    const store = previous || weeklyStore_(props);
+    if (!store.getSheetByName(WEEKLY_QUEUE_TAB))
+      store.insertSheet(WEEKLY_QUEUE_TAB).getRange(1, 1, 1, WEEKLY_QUEUE_HEADERS.length).setValues([WEEKLY_QUEUE_HEADERS]);
+    const queue = workstationSheet_(store, WEEKLY_QUEUE_TAB, WEEKLY_QUEUE_HEADERS);
+    const rows = weeklySheetRows_(queue);
+    for (const report of relevant) {
+      const index = rows.findIndex(row => row[0] === report.weekEnd && row[1] === report.athleteId);
+      const payload = JSON.stringify(report);
+      if (index >= 0 && (rows[index][2] === payload || JSON.parse(rows[index][2]).asOf > report.asOf)) continue;
+      weeklyWriteRow_(queue, index >= 0 ? index + 2 : queue.getLastRow() + 1,
+        [report.weekEnd,report.athleteId,payload,Utilities.getUuid()]);
+    }
+    return {staged:relevant.length, weekEnd:batches[0].weekEnd};
+  });
+}
+
+function weeklyCandidates_(store, weekEnd, props) {
+  const directory = weeklyDirectory_(props);
+  const bindings = weeklySheetRows_(workstationSheet_(store, '帳號綁定', WEEKLY_BINDINGS));
+  const published = weeklySheetRows_(workstationSheet_(store, '已發週報', WEEKLY_REPORTS));
+  const rows = weeklySheetRows_(workstationSheet_(store, WEEKLY_QUEUE_TAB, WEEKLY_QUEUE_HEADERS))
+    .filter(row => row[0] === weekEnd);
+  const entries = rows.map(row => ({id:row[1], report:JSON.parse(row[2]), version:row[3]}));
+  const keys = entries.map(item => {
+    const pin = bindings.find(row => row[1] === item.id);
+    return weeklyRosterName_(pin ? pin[3] : item.report.displayName);
+  });
+  const candidates = entries.map((entry, index) => {
+    const key = keys[index];
+    const originalKey = weeklyRosterName_(entry.report.displayName);
+    const people = directory.filter(person => person.key === key);
+    const pointsElsewhere = originalKey !== key && directory.some(person => person.key === originalKey);
+    const person = people[0];
+    const hasMatch = people.length === 1;
+    let status = 'ready';
+    if (!people.length) status = '名冊已移除';
+    else if (pointsElsewhere || !hasMatch || keys.filter(name => name === key).length !== 1) status = '姓名或週報重複';
+    else if (!weeklyEmail_(person.email)) status = '缺有效 Google 帳號';
+    else if (directory.filter(other => other.email === person.email).length !== 1) status = 'Google 帳號重複';
+    else if (bindings.some(row =>
+      (row[0] === person.email || row[1] === entry.id) &&
+      (row[0] !== person.email || row[1] !== entry.id || row[3] !== person.name || row[2] !== '啟用')))
+      status = '綁定已停用或資料異動';
+    else if (published.some(row => row[0] === person.email && row[1] === entry.id && row[2] === weekEnd))
+      status = '已發布';
+    return {...entry, name:hasMatch ? person.name : entry.report.displayName,
+      email:hasMatch ? person.email : '', status};
+  });
+  for (const person of directory.filter(person => !keys.includes(person.key))) {
+    candidates.push({name:person.name,email:person.email,status:'本週缺週報'});
+  }
+  return candidates.sort((a,b) => a.name.localeCompare(b.name,'zh-Hant'));
+}
+
+function weeklyQueue_(request, props) {
+  if (request.action === 'weekly.stage') return weeklyStage_(request.drafts, props);
+  const bookId = props.getProperty(WEEKLY_REPORT_STORE);
+  if (!bookId) return request.action === 'weekly.preview' ? {weeks:[], rows:[]} : {error:'weekly_stale'};
+  const store = SpreadsheetApp.openById(bookId);
+  const queue = store.getSheetByName(WEEKLY_QUEUE_TAB);
+  if (!queue) return request.action === 'weekly.preview' ? {weeks:[], rows:[]} : {error:'weekly_stale'};
+  if (request.action === 'weekly.preview') {
+    const weeks = [...new Set(weeklySheetRows_(queue).map(row => row[0]))].sort().reverse().slice(0,12);
+    const weekEnd = weeks.includes(request.weekEnd) ? request.weekEnd : weeks[0];
+    const rows = weekEnd ? weeklyCandidates_(store, weekEnd, props)
+      .map(({id,name,email,status,version}) => ({id,name,email,status,version})) : [];
+    return {weeks, weekEnd, rows};
+  }
+  if (!workstationValidDate_(request.weekEnd) || !Array.isArray(request.entries) ||
+      !request.entries.length || request.entries.length > 80 ||
+      new Set(request.entries.map(item => item?.id)).size !== request.entries.length ||
+      request.entries.some(item => typeof item?.note !== 'string' || item.note.length > 500))
+    return {error:'weekly_invalid'};
+  return workstationLocked_(() => {
+    const pool = weeklyCandidates_(store, request.weekEnd, props);
+    const selections = request.entries.map(item => pool.find(candidate => candidate.id === item.id &&
+      candidate.version === item.version && candidate.status === 'ready' && candidate.email === item.email));
+    if (selections.some(item => !item)) return {error:'weekly_stale'};
+    const reportSheet = workstationSheet_(store,'已發週報',WEEKLY_REPORTS);
+    const bindingSheet = workstationSheet_(store,'帳號綁定',WEEKLY_BINDINGS);
+    const bindings = weeklySheetRows_(bindingSheet);
+    selections.forEach(({id,email,name,report}, index) => {
+      if (!bindings.some(row => row[0] === email))
+        weeklyWriteRow_(bindingSheet, bindingSheet.getLastRow() + 1, [email,id,'啟用',name]);
+      const published = weeklyCleanReport_(report);
+      published.coachNote = request.entries[index].note.trim();
+      weeklyWriteRow_(reportSheet, reportSheet.getLastRow() + 1, [email,id,request.weekEnd,JSON.stringify(published)]);
+    });
+    return {published:selections.length};
   });
 }

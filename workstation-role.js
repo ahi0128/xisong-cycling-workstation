@@ -44,6 +44,7 @@
     leave_attendance_conflict:'正式差勤已有紀錄，請先核對。',
     invalid_period:'請確認日期、時段和申請類型。',
     weekly_recipient:'請確認 Google 帳號是否唯一登錄於車隊通訊錄。',
+    weekly_stale:'草稿、帳號或發布狀態已有更新，請重新核對名單。',
     weekly_invalid:'請確認週報草稿和通訊錄姓名相符，並核對日期及欄位。',
     weekly_binding_conflict:'此帳號或 Intervals 選手 ID 已有其他綁定，請先核對。',
     busy:'資料正在儲存，請稍後重試。'

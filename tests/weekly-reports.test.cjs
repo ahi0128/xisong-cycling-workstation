@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
+const {createHmac, randomUUID} = require('node:crypto');
 
 function setup() {
  const contacts = [
@@ -38,6 +39,10 @@ function setup() {
   'coach@example.com':'coach','assistant@example.com':'assistant'
  })};
  const context = vm.createContext({
+  Utilities:{
+   getUuid:randomUUID, Charset:{UTF_8:'UTF-8'},
+   computeHmacSha256Signature:(message,secret) => [...createHmac('sha256',secret).update(message).digest()]
+  },
   PropertiesService:{getScriptProperties:() => ({getProperty:key=>settings[key],setProperty:(key,value)=>{settings[key]=value;}})},
   CacheService:{getScriptCache:() => ({get:key=>sessions[key.replace('workstation:','')]})},
   SpreadsheetApp:{
@@ -98,4 +103,60 @@ test('validates recipient and week, prevents conflicting bindings and supports i
  assert.equal(call(1,'weekly.disable',{recipient:'a@example.com'}).error,'forbidden');
  assert.equal(call(0,'weekly.disable',{recipient:'a@example.com'}).disabled,true);
  assert.deepEqual(call(1,'weekly.self').reports,[]);
+});
+
+const queueDraft = (id, name, end = '2026-11-29') => ({
+ schema:1,athleteId:id,displayName:name,weekStart:end === '2026-11-29' ? '2026-11-23' : '2026-11-30',
+ weekEnd:end,asOf:end,sessions:[],trend:[{},{},{},{}]
+});
+const selectionFor = (row, note = '') => ({id:row.id,version:row.version,email:row.email,note});
+
+test('signed ingestion stages matched students privately and requires coach approval', () => {
+ const {call,settings,contacts} = setup();
+ settings.WEEKLY_INGEST_SECRET = 'a'.repeat(64);
+ const payload = JSON.stringify([queueDraft('i1','西松高中 甲'),queueDraft('i2','乙'),queueDraft('i3','外隊')]);
+ const timestamp = Date.now();
+ const signature = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update(timestamp+'.'+payload).digest('hex');
+ assert.equal(call(9,'weekly.ingest',{payload,timestamp,signature:'0'.repeat(64)}).error,'forbidden');
+ assert.equal(call(9,'weekly.ingest',{payload,timestamp,signature}).staged,2);
+ assert.equal(call(1,'weekly.preview').error,'forbidden');
+ assert.deepEqual(call(1,'weekly.self').reports,[]);
+ const preview = call(0,'weekly.preview');
+ const entry = selectionFor(preview.rows.find(row=>row.id==='i1'),'照計畫執行');
+ assert.equal(call(1,'weekly.approve',{weekEnd:preview.weekEnd,entries:[entry]}).error,'forbidden');
+ contacts[1][6] = 'updated@example.com';
+ assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[entry]}).error,'weekly_stale');
+ contacts[1][6] = 'a@example.com';
+ assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[entry]}).published,1);
+ assert.equal(call(1,'weekly.self').reports[0].coachNote,'照計畫執行');
+ assert.deepEqual(call(2,'weekly.self').reports,[]);
+ assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[entry]}).error,'weekly_stale');
+});
+
+test('duplicate names, missing emails, disabled accounts and stale drafts stay blocked', () => {
+ const {call,contacts} = setup();
+ contacts[2][6] = '';
+ assert.equal(call(0,'weekly.stage',{drafts:[queueDraft('i1','甲'),queueDraft('i3','西松甲'),queueDraft('i2','乙')]}).staged,3);
+ let preview = call(0,'weekly.preview');
+ assert.equal(preview.rows.filter(row => row.status === '姓名或週報重複').length,2);
+ assert.equal(preview.rows.find(row=>row.id==='i2').status,'缺有效 Google 帳號');
+ assert.equal(call(0,'weekly.stage',{drafts:[queueDraft('i1','甲','2026-12-06')]}).staged,1);
+ preview = call(0,'weekly.preview');
+ const first = selectionFor(preview.rows.find(row=>row.id==='i1'));
+ const updated = {...queueDraft('i1','甲','2026-12-06'),plan:'updated'};
+ assert.equal(call(0,'weekly.stage',{drafts:[updated]}).staged,1);
+ assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[first]}).error,'weekly_stale');
+ preview = call(0,'weekly.preview');
+ assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[selectionFor(preview.rows.find(row=>row.id==='i1'))]}).published,1);
+ assert.equal(call(0,'weekly.disable',{recipient:'a@example.com'}).disabled,true);
+ assert.equal(call(0,'weekly.preview').rows.find(row=>row.id==='i1').status,'綁定已停用或資料異動');
+});
+
+test('a previously confirmed athlete ID still matches after a harmless display-name change', () => {
+ const {call,publish} = setup();
+ assert.equal(publish(0,'a','i1','甲').published,true);
+ assert.equal(call(0,'weekly.stage',{drafts:[queueDraft('i1','changed alias','2026-12-06')]}).staged,1);
+ const preview = call(0,'weekly.preview');
+ assert.equal(preview.rows.find(row=>row.id==='i1').email,'a@example.com');
+ assert.equal(preview.rows.find(row=>row.id==='i1').status,'ready');
 });
