@@ -33,6 +33,14 @@
       "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
     },
     {
+      "title": "亞洲場地自由車錦標賽",
+      "start": "2027-01-31",
+      "end": "2027-02-06",
+      "venue": "馬來西亞 Velodrom Nasional Malaysia",
+      "discipline": "場地 · 亞洲錦標賽",
+      "source": "https://www.uci.org/calendar/all/2jnxYAuvjgttyHi6YQ94EJ?searchTerm=A&tab=calendar-upcomming"
+    },
+    {
       "title": "環阿聯酋賽（女子）",
       "start": "2027-02-03",
       "end": "2027-02-06",
@@ -41,12 +49,44 @@
       "source": "https://www.uci.org/calendar/road/2ruOnavHX0dMGTCRozdYAU?discipline=ROA&searchTerm=uae&tab=calendar-upcoming"
     },
     {
+      "title": "環阿聯酋賽（男子）",
+      "start": "2027-02-15",
+      "end": "2027-02-21",
+      "venue": "阿拉伯聯合大公國",
+      "discipline": "公路 · UCI WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "Omloop Nieuwsblad（男子）",
+      "start": "2027-02-27",
+      "end": "2027-02-27",
+      "venue": "比利時",
+      "discipline": "公路 · UCI WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "Omloop Nieuwsblad（女子）",
+      "start": "2027-02-27",
+      "end": "2027-02-27",
+      "venue": "比利時",
+      "discipline": "公路 · UCI Women’s WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
       "title": "白路賽（男子）",
       "start": "2027-03-06",
       "end": "2027-03-06",
       "venue": "義大利錫耶納",
       "discipline": "公路 · UCI WorldTour",
       "source": "https://fr.uci.org/competition-details/2027/ROA/79677"
+    },
+    {
+      "title": "白路賽（女子）",
+      "start": "2027-03-06",
+      "end": "2027-03-06",
+      "venue": "義大利錫耶納",
+      "discipline": "公路 · UCI Women’s WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
     },
     {
       "title": "巴黎－尼斯",
@@ -63,6 +103,78 @@
       "venue": "義大利",
       "discipline": "公路 · UCI WorldTour",
       "source": "https://www.uci.org/competition-details/2027/ROA/79678"
+    },
+    {
+      "title": "特羅費奧・賓達（女子）",
+      "start": "2027-03-14",
+      "end": "2027-03-14",
+      "venue": "義大利",
+      "discipline": "公路 · UCI Women’s WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "米蘭－聖雷莫（男子）",
+      "start": "2027-03-20",
+      "end": "2027-03-20",
+      "venue": "義大利",
+      "discipline": "公路 · UCI WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "米蘭－聖雷莫（女子）",
+      "start": "2027-03-20",
+      "end": "2027-03-20",
+      "venue": "義大利",
+      "discipline": "公路 · UCI Women’s WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "環加泰隆尼亞（男子）",
+      "start": "2027-03-22",
+      "end": "2027-03-28",
+      "venue": "西班牙",
+      "discipline": "公路 · UCI WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "布魯日環賽（男子）",
+      "start": "2027-03-24",
+      "end": "2027-03-24",
+      "venue": "比利時",
+      "discipline": "公路 · UCI WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "布魯日環賽（女子）",
+      "start": "2027-03-25",
+      "end": "2027-03-25",
+      "venue": "比利時",
+      "discipline": "公路 · UCI Women’s WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "E3 Saxo Classic（男子）",
+      "start": "2027-03-26",
+      "end": "2027-03-26",
+      "venue": "比利時",
+      "discipline": "公路 · UCI WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "In Flanders Fields（男子）",
+      "start": "2027-03-28",
+      "end": "2027-03-28",
+      "venue": "比利時",
+      "discipline": "公路 · UCI WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
+    },
+    {
+      "title": "In Flanders Fields（女子）",
+      "start": "2027-03-28",
+      "end": "2027-03-28",
+      "venue": "比利時",
+      "discipline": "公路 · UCI Women’s WorldTour",
+      "source": "https://www.uci.org/pressrelease/the-uci-management-committee-reviews-the-development-of-cycling-in-india-and-modifies-provisions-governing-the-participation-of-belarusian-and-russian-athletes-in-international-competitions-in-line-with-the-recommendations-of-the-ioc/3gcQrTKviMYusno70LIePJ"
     },
     {
       "title": "UCI 場地自由車世界盃加拿大站",
