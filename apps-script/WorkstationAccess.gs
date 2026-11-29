@@ -512,10 +512,16 @@ function weeklyRosterName_(value) {
     .replace(/^([\u4E00-\u9FFF]+)[a-z]+$/i, '$1');
 }
 
+function weeklyExcludedNames_(props) {
+  const names = JSON.parse(props.getProperty('WEEKLY_EXCLUDED_STUDENTS') || '[]');
+  return new Set(names.map(weeklyRosterName_).filter(Boolean));
+}
+
 function weeklyDirectory_(props) {
   const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
   const sheet = book.getSheetByName('車隊通訊錄');
   if (!sheet || sheet.getLastRow() < 2) return [];
+  const excluded = weeklyExcludedNames_(props);
   const accounts = JSON.parse(props.getProperty('WORKSTATION_ROLES') || '{}');
   const studentRoles = new Set(['member','secretary','captain','deputy','treasurer','manager']);
   const logins = Object.entries(accounts)
@@ -530,7 +536,7 @@ function weeklyDirectory_(props) {
       const matches = listed ? [] : logins.filter(login => login.key === key);
       return {name:row[0].trim(), key, email:listed || (matches.length === 1 ? matches[0].email : ''),
         accountConflict:matches.length > 1};
-    });
+    }).filter(person => !excluded.has(person.key));
 }
 
 function weeklyActiveStudent_(email, props) {
@@ -699,8 +705,13 @@ function weeklyStage_(input, props) {
     const bookId = props.getProperty(WEEKLY_REPORT_STORE);
     const previous = bookId ? SpreadsheetApp.openById(bookId) : null;
     const bindings = previous ? weeklySheetRows_(workstationSheet_(previous,'帳號綁定',WEEKLY_BINDINGS)) : [];
-    const relevant = batches.filter(item => directory.some(person => person.key === weeklyRosterName_(item.displayName)) ||
-      bindings.some(row => row[1] === item.athleteId));
+    const excluded = weeklyExcludedNames_(props);
+    const relevant = batches.filter(item => {
+      const key = weeklyRosterName_(item.displayName);
+      const pins = bindings.filter(row => row[1] === item.athleteId);
+      return !excluded.has(key) && !pins.some(row => excluded.has(weeklyRosterName_(row[3]))) &&
+        (directory.some(person => person.key === key) || pins.length > 0);
+    });
     if (!relevant.length) return {staged:0, weekEnd:batches[0].weekEnd};
     const store = previous || weeklyStore_(props);
     if (!store.getSheetByName(WEEKLY_QUEUE_TAB))
@@ -724,7 +735,10 @@ function weeklyCandidates_(store, weekEnd, props) {
   const published = weeklySheetRows_(workstationSheet_(store, '已發週報', WEEKLY_REPORTS));
   const rows = weeklySheetRows_(workstationSheet_(store, WEEKLY_QUEUE_TAB, WEEKLY_QUEUE_HEADERS))
     .filter(row => row[0] === weekEnd);
-  const entries = rows.map(row => ({id:row[1], report:JSON.parse(row[2]), version:row[3]}));
+  const excluded = weeklyExcludedNames_(props);
+  const entries = rows.map(row => ({id:row[1], report:JSON.parse(row[2]), version:row[3]}))
+    .filter(entry => !excluded.has(weeklyRosterName_(entry.report.displayName)) &&
+      !bindings.some(row => row[1] === entry.id && excluded.has(weeklyRosterName_(row[3]))));
   const keys = entries.map(item => {
     const pin = bindings.find(row => row[1] === item.id);
     return weeklyRosterName_(pin ? pin[3] : item.report.displayName);

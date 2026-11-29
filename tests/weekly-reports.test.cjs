@@ -181,3 +181,18 @@ test('an explicitly named student login can fill a blank directory email', () =>
  assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[selectionFor(preview.rows.find(row=>row.id==='i1'))]}).published,1);
  assert.equal(call(1,'weekly.self').reports[0].athleteId,'i1');
 });
+
+test('weekly exclusions cover pending drafts, known aliases and direct access', () => {
+ const {call,publish,settings} = setup();
+ assert.equal(publish(0,'a','i1','甲').published,true);
+ assert.equal(call(0,'weekly.stage',{drafts:[queueDraft('i1','西松甲'),queueDraft('i2','乙')]}).staged,2);
+ const ready = call(0,'weekly.preview');
+ assert.equal(ready.rows.length,2);
+ settings.WEEKLY_EXCLUDED_STUDENTS = '["甲"]';
+ assert.deepEqual(call(0,'weekly.preview').rows.map(row=>row.name),['乙']);
+ assert.equal(call(0,'weekly.stage',{drafts:[queueDraft('i1','changed alias','2026-12-06')]}).staged,0);
+ assert.deepEqual(call(1,'weekly.self').reports,[]);
+ assert.ok(call(1,'profile').profile.actions.includes('leave.submit'));
+ assert.equal(publish(0,'a','i1','甲').error,'weekly_recipient');
+ assert.equal(call(0,'weekly.approve',{weekEnd:ready.weekEnd,entries:[selectionFor(ready.rows.find(row=>row.id==='i1'))]}).error,'weekly_stale');
+});
