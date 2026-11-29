@@ -105,8 +105,8 @@
  }
  get('openWeeklyCoach').addEventListener('click', () => {
   reset();
-  panel.hidden = !window.workstationRole?.can('weekly.preview');
-  if (!panel.hidden) load();
+  panel.hidden = false;
+  load();
  });
  coach.addEventListener('close',reset);
  week.onchange = () => load(week.value);
