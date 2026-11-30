@@ -131,8 +131,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <h2>每月隊費繳納清單</h2>
 <label>繳費月份<input id="duesMonth" type="month" required></label>
 <form id="duesRateForm">
-<label>每人應繳金額<select id="duesRateChoice" required><option value="">選擇本月金額</option><option value="2500">2,500 元</option><option value="custom">自訂金額</option></select></label>
-<label id="duesRateCustomLabel" hidden>自訂金額（元）<input id="duesRateCustom" type="number" min="1" max="999999" step="1" disabled></label>
+<label>每人應繳金額（元）<input id="duesRateCustom" type="number" min="1" max="999999" step="1" value="500" required></label>
 <button type="submit" id="duesRateApply">套用本月全體</button>
 </form><p id="duesRateStatus" role="status"></p>
 <p id="duesRosterStatus" role="status"></p><p id="duesTotals"></p>
@@ -1268,6 +1267,8 @@ async function publishOfficialMonth(month, values, details){
 }
 const duesRateKey='xisong.monthly-dues.v1';
 let cloudDuesRates;
+const defaultDuesRate=50000;
+const effectiveDuesRate=(rates,month)=>rates ? (rates.get(month)??defaultDuesRate) : undefined;
 const duesRateId=month=>200000000+Number(month.replace('-',''));
 function parseDuesRate(value){
  return /^[1-9]\d{0,5}$/.test(String(value))?Number(value)*100:0;
@@ -1289,18 +1290,16 @@ async function readDuesRates(){
 }
 function renderDuesRate(){
  const amount=cloudDuesRates?.get(duesMonth());
- $('duesRateStatus').textContent=!cloudDuesRates?'尚未載入雲端金額。':amount?'本月每人應繳 '+money(amount)+'。':'本月尚未設定金額。';
+ $('duesRateStatus').textContent=!cloudDuesRates?'尚未載入雲端金額。':amount?'本月每人應繳 '+money(amount)+'。':'本月使用預設金額 '+money(defaultDuesRate)+'。';
 }
 function resetDuesRateChoice(){
- $('duesRateForm').reset();
- $('duesRateChoice').onchange();
+ $('duesRateCustom').value=(effectiveDuesRate(cloudDuesRates,duesMonth())??defaultDuesRate)/100;
 }
 async function applyDuesRate(event){
  event.preventDefault();
  if(duesWritePending)return;
  const month=duesMonth();
- const choice=$('duesRateChoice').value;
- const amount=parseDuesRate(choice==='custom'?$('duesRateCustom').value:choice);
+ const amount=parseDuesRate($('duesRateCustom').value);
  if(!validDuesMonth(month)||!amount)return;
  if(!confirm('將 '+month+' 全體未繳隊員的應繳金額設為每人 '+money(amount)+'？'))return;
  duesWritePending=true;
@@ -1346,8 +1345,8 @@ async function recordDuesPayment(item){
  if(duesWritePending)return;
  const month=duesMonth(),paid=!(item.cloud&&item.paid);
  if(!validDuesMonth(month))return;
- const monthlyDues=cloudDuesRates?.get(month);
- if(paid&&!monthlyDues){feedback('請先設定並套用本月隊費金額。','duesStatus','error');return}
+ const monthlyDues=effectiveDuesRate(cloudDuesRates,month);
+ if(paid&&!monthlyDues){feedback('請先載入雲端隊費金額。','duesStatus','error');return}
  const action=paid?'確認已實收 '+money(monthlyDues)+'？若這筆已手動入帳，請取消。':'更正為未繳，並撤銷系統入帳的這筆收入？';
  if(!confirm(month+' ｜ '+item.name+'\n'+action))return;
  duesWritePending=true;
@@ -1358,7 +1357,7 @@ async function recordDuesPayment(item){
    readDuesPayments(),sheetsRequest('/values/'+encodeURIComponent("'收支明細'!A:G")),readDuesRates()
   ]);
   cloudDuesRates=rates;
-  if(paid&&rates.get(month)!==monthlyDues){
+  if(paid&&effectiveDuesRate(rates,month)!==monthlyDues){
    renderDues();
    throw new Error('本月金額已變更，請核對後再登記。');
   }
@@ -1422,6 +1421,7 @@ async function loadDuesRoster(){
  ]);
  cloudDuesPayments=payments;
  cloudDuesRates=rates;
+ resetDuesRateChoice();
  if(values[0]?.[0]?.trim()!=='姓名')throw new Error('找不到姓名欄。');
  const names=[...new Set(values.slice(1).map(row=>String(row?.[0]??'').trim()).filter(Boolean))];
  if(!validRoster(names))throw new Error('雲端名單有格式錯誤。');
@@ -1463,7 +1463,7 @@ function renderDues(){
   const line=document.createElement('div');
   line.className='row '+(item.cloud&&item.paid?'dues-paid':item.paid||item.cloud&&item.status!=='未繳'?'':'dues-unpaid');
   const label=item.cloud?item.status:item.paid?'本機已勾選 · 待核對':'未繳';
-  const amount=item.cloud&&item.status!=='未繳'?item.received:cloudDuesRates?.get(duesMonth());
+  const amount=item.cloud&&item.status!=='未繳'?item.received:effectiveDuesRate(cloudDuesRates,duesMonth());
   line.append(document.createTextNode(item.name+' ｜ '+label+(amount!==undefined?' ｜ '+money(amount):'')+' '));
   if(!item.cloud||['已繳','未繳'].includes(item.status))
    line.append(button(item.cloud&&item.paid?'更正為未繳':item.paid?'確認實收並入帳':'標記已繳並入帳',()=>recordDuesPayment(item)));
@@ -1548,12 +1548,6 @@ function initDues(){
  initRoster();
  $('duesMonth').value=today.slice(0,7);
  $('duesRateForm').onsubmit=applyDuesRate;
- $('duesRateChoice').onchange=()=>{
-  const custom=$('duesRateChoice').value==='custom';
-  $('duesRateCustomLabel').hidden=!custom;
-  $('duesRateCustom').disabled=!custom;
-  $('duesRateCustom').required=custom;
- };
  $('duesMonth').onchange=()=>{$('duesStatus').textContent='';resetDuesRateChoice();renderDues()};
  $('duesAdd').onsubmit=async event=>{
   event.preventDefault();
