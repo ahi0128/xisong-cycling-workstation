@@ -11,8 +11,8 @@ const WORKSTATION_ACCESS = Object.freeze({
   coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
-  captain: [WEEKLY_SELF, ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
-  deputy: [WEEKLY_SELF, ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
+  captain: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
+  deputy: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
   treasurer: [WEEKLY_SELF, 'brief.read', ...LEAVE_SELF],
   manager: [WEEKLY_SELF, ...EQUIPMENT_ACTIONS, 'brief.read', ...LEAVE_SELF]
 });
