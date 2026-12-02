@@ -56,7 +56,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <p id="financeReviewStatus" role="status"></p>
 <div id="financeItems"></div>
 </section>
-<nav id="workstationNav" aria-label="工作站功能"><button data-view="ledger" hidden aria-pressed="true">收支帳本</button> <button data-view="dues" hidden aria-pressed="false">隊費繳納</button> <button data-view="contacts" hidden aria-pressed="false">通訊錄</button> <button data-view="attendance" hidden aria-pressed="false">差勤</button> <button data-view="equipment" hidden aria-pressed="false">器材借用</button> <button data-view="team" aria-pressed="false">車隊參賽</button> <button data-view="domestic" aria-pressed="false">國內賽事</button> <button data-view="international" aria-pressed="false">國際賽事</button> <a href="https://ahi0128.github.io/xisong-cycling-parent/#monthly-reports">家長月報</a> <button id="openBrief" type="button" hidden>今日交接</button> <button id="openWeeklyReport" type="button" hidden>我的週報</button> <button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></nav>
+<nav id="workstationNav" aria-label="工作站功能"><button data-view="ledger" hidden aria-pressed="true">收支帳本</button> <button data-view="dues" hidden aria-pressed="false">隊費繳納</button> <button data-view="contacts" hidden aria-pressed="false">通訊錄</button> <button data-view="exams" hidden aria-pressed="false">術科成績</button> <button data-view="attendance" hidden aria-pressed="false">差勤</button> <button data-view="equipment" hidden aria-pressed="false">器材借用</button> <button data-view="team" aria-pressed="false">車隊參賽</button> <button data-view="domestic" aria-pressed="false">國內賽事</button> <button data-view="international" aria-pressed="false">國際賽事</button> <a href="https://ahi0128.github.io/xisong-cycling-parent/#monthly-reports">家長月報</a> <button id="openBrief" type="button" hidden>今日交接</button> <button id="openWeeklyReport" type="button" hidden>我的週報</button> <button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></nav>
 <div id="ledger" hidden>
 <section>
 <h2>選擇日期</h2><label>年份<input id="year" type="number" min="1900" max="9999" required></label><label>月份<select id="month"></select></label>
@@ -171,6 +171,42 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <button class="primary" id="attendanceSave" type="submit">儲存差勤</button>
 </form>
 </section>
+<section id="exams" hidden>
+<div class="card">
+<h2>術科成績</h2>
+<div style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap">
+<label>測驗日期<input id="examDate" type="date" required></label>
+<label>測驗項目<select id="examEvent"><option value="climb">中央社區爬坡</option><option value="sprint">土地公廟 300 公尺上坡衝刺</option></select></label>
+<button id="examOpen" type="button" class="primary">開啟場次</button>
+</div>
+<p id="examStatus" role="status"></p>
+<div id="examSetup" hidden>
+<p id="examRule"></p>
+<form id="examForm">
+<div style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap">
+<label>差勤評分起日<input name="start" type="date" required></label>
+<label>差勤評分迄日<input name="end" type="date" required></label>
+<label>滿分時間<input name="target" required size="8"></label>
+<label>每扣 1 分（秒）<input name="step" inputmode="decimal" required size="6"></label>
+<button id="examRefresh" type="button">更新差勤扣分</button>
+</div>
+<div style="overflow-x:auto;margin-block:1rem">
+<table><thead><tr><th>姓名</th><th>組別</th><th>原始計時</th><th>狀態</th><th>術科分數</th><th>差勤扣分</th><th>扣分後成績</th><th>備註</th></tr></thead>
+<tbody id="examRows"></tbody></table>
+</div>
+<button id="examSave" type="submit">儲存草稿</button>
+<button id="examConfirm" type="submit" class="primary">確認成績</button>
+</form>
+</div>
+</div></section>
+<style>
+#exams table{border-collapse:collapse;width:100%;min-width:760px}
+#exams th,#exams td{text-align:left;border-bottom:1px solid #d4dfed;padding:.55rem;white-space:nowrap}
+#examRows td:nth-child(3) input{width:7rem}
+#examRows td:last-child input{width:11rem}
+#exams summary{cursor:pointer}
+#examStatus[data-result="error"]{color:#a52323}
+</style>
 <section id="equipment" hidden>
 <h2>器材借用</h2>
 <details><summary>新增器材</summary>
@@ -1036,9 +1072,11 @@ async function switchView(view){
  $('ledger').hidden=view!=='ledger';
  $('dues').hidden=view!=='dues';
  $('equipment').hidden=view!=='equipment';
+ $('exams').hidden=view!=='exams'||!window.workstationRole?.can('exam.read');
  $('attendance').hidden=view!=='attendance';
  $('contacts').hidden=view!=='contacts';
  $('races').hidden=!Object.hasOwn(raceViews,view);
+ if(view==='exams'){if(!$('exams').hidden)$('exams').dispatchEvent(new Event('workstation-exams-open'));return}
  if(view==='contacts'){await loadContacts();return}
  if(view==='attendance'){await loadAttendance();return}
  if(view==='equipment'){await runEquipment(refreshEquipment);return}
@@ -2188,5 +2226,163 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 </style>
 <script src="weekly-reports.js?v=2"></script>
 <script src="weekly-queue.js?v=2"></script>
-<script src="workstation-role.js?v=ledger-brief-1"></script>
+<script src="workstation-role.js?v=exams-1"></script>
+<script>
+(() => {
+ const panel = $('exams'), form=$('examForm'), setup=$('examSetup'), status=$('examStatus');
+ const controls=form.elements;
+ let scene=null, busy=false;
+ const states=['未測','有效','待補測','作廢'];
+ const labels={climb:'中央社區爬坡',sprint:'土地公廟 300 公尺上坡衝刺'};
+ const report=(message,error=false)=>{status.textContent=message;status.dataset.result=error?'error':''};
+ const seconds=value=>(value/100).toFixed(2);
+ const clock=(value,event)=>event==='climb'?Math.floor(value/6000)+':'+seconds(value%6000).padStart(5,'0'):seconds(value);
+ function parse(value) {
+  const match=/^(?:(\d+):)?(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if(!match || (match[1] && Number(match[2])>=60))return null;
+  const time=(Number(match[1]||0)*60+Number(match[2]))*100+Number((match[3]||'').padEnd(2,'0'));
+  return Number.isSafeInteger(time)&&time>0&&time<=8640000?time:null;
+ }
+ function cell(tr, value) {
+  const td=tr.insertCell();
+  if(value instanceof Node)td.append(value);
+  else td.textContent=value;
+  return td;
+ }
+ function input(label,value,maxLength) {
+  const el=document.createElement('input');
+  el.type='text'; el.value=value; el.maxLength=maxLength;
+  el.setAttribute('aria-label',label);
+  return el;
+ }
+ function renderRows() {
+  const body=$('examRows');
+  body.replaceChildren();
+  for(const row of scene.rows) {
+   const tr=body.insertRow();
+   cell(tr,row.name);cell(tr,row.group);
+   const time=input(row.name+' 原始計時',row.time===null?'':clock(row.time,scene.event),12);
+   time.placeholder=scene.event==='climb'?'10:30.00':'35.00';
+   if(scene.event==='sprint')time.inputMode='decimal';
+   time.disabled=scene.confirmed;
+   const state=document.createElement('select');
+   state.setAttribute('aria-label',row.name+' 測驗狀態');
+   state.replaceChildren(...states.map(value=>new Option(value,value)));
+   state.value=row.status;state.disabled=scene.confirmed;
+   cell(tr,time);cell(tr,state);
+   const score=cell(tr,'—');
+   const detail=document.createElement('details');
+   const summary=document.createElement('summary');
+   summary.textContent=row.deduction?'−'+row.deduction:'0';
+   detail.append(summary);
+   for(const item of row.details) {
+    const line=document.createElement('div');
+    line.textContent=[item.day,item.period,item.status].join(' ');
+    detail.append(line);
+   }
+   for(const item of row.issues) {
+    const line=document.createElement('div');
+    line.textContent=[item.day,item.period,'請假待審（'+item.status+'）'].join(' ');
+    detail.append(line);
+   }
+   if(!row.details.length&&!row.issues.length)detail.append('評分期間沒有扣分紀錄');
+   if(row.issues.length)summary.append('・待核對');
+   cell(tr,detail);
+   const total=cell(tr,'—');
+   const note=input(row.name+' 備註',row.note,300);note.disabled=scene.confirmed;
+   cell(tr,note);
+   const update=()=>{
+    const value=scene.confirmed ? row.score : row.status==='有效'&&row.time!==null
+     ? Math.max(0,100-Math.ceil(Math.max(0,row.time-scene.target)/scene.step)) : null;
+    score.textContent=value??'—';
+    total.textContent=scene.confirmed?row.total??'—':value===null?'—':Math.max(0,value-row.deduction);
+   };
+   time.oninput=()=>{
+    row.time=parse(time.value);
+    time.setCustomValidity(time.value&&!row.time?'請輸入有效計時。':'');
+    if(row.time&&row.status==='未測'){state.value='有效';row.status='有效'}
+    if(!time.value&&row.status==='有效'){state.value='未測';row.status='未測'}
+    update();
+   };
+   state.onchange=()=>{row.status=state.value;update()};
+   note.oninput=()=>{row.note=note.value};
+   update();
+  }
+ }
+ function show(next) {
+  scene=next;
+  for(const key of ['start','end','target','step'])controls[key].disabled=next.confirmed;
+  $('examRefresh').hidden=next.confirmed;
+  $('examSave').hidden=$('examConfirm').hidden=next.confirmed;
+  controls.start.value=next.start;controls.end.value=next.end;
+  controls.target.value=clock(next.target,next.event);controls.step.value=seconds(next.step);
+  setup.hidden=false;
+  $('examRule').textContent=next.date+' ｜ '+labels[next.event]+'｜'+clock(next.target,next.event)+' 滿分，超時每 '+seconds(next.step)+' 秒扣 1 分';
+  renderRows();
+ }
+ async function run(action) {
+  if(busy)return;
+  busy=true;
+  for(const c of panel.querySelectorAll('button'))c.disabled=true;
+  try{await action()}catch(e){report(e.message,true)}
+  finally{busy=false;for(const c of panel.querySelectorAll('button'))c.disabled=false}
+ }
+ const selected=()=>({date:$('examDate').value,event:$('examEvent').value});
+ function settings() {
+  const target=parse(controls.target.value),step=parse(controls.step.value);
+  const start=controls.start.value,end=controls.end.value;
+  if(!target||!step||!start||!end||start>end)throw Error('請確認計分標準及差勤評分期間。');
+  return {target,step,start,end};
+ }
+ panel.addEventListener('workstation-exams-open',()=>{
+  if(!$('examDate').value)$('examDate').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date());
+ });
+ document.addEventListener('workstation-role-changed',()=>{
+  if(window.workstationRole?.can('exam.read'))return;
+  panel.hidden=true;scene=null;setup.hidden=true;$('examRows').replaceChildren();report('');
+ });
+ $('examOpen').onclick=()=>run(async()=>{
+  if(!$('examDate').reportValidity())return;
+  const next=await window.workstationRole.request('exam.read',selected());
+  show(next);
+  report([next.confirmed?'已確認':next.revision?'草稿':'新場次',
+   next.other.length?'未設定組別：'+next.other.join('、'):'',
+   next.missing.length?'固定名單未找到：'+next.missing.join('、'):''].filter(Boolean).join(' ｜ '));
+ });
+ for(const key of ['target','step'])controls[key].onchange=()=>{
+  if(!form.reportValidity())return;
+  try{const rules=settings();scene.target=rules.target;scene.step=rules.step;
+   $('examRule').textContent=scene.date+' ｜ '+labels[scene.event]+'｜'+clock(rules.target,scene.event)+' 滿分，超時每 '+seconds(rules.step)+' 秒扣 1 分';
+   renderRows();
+  }catch(e){report(e.message,true)}
+ };
+ $('examRefresh').onclick=()=>run(async()=>{
+  if(!form.reportValidity())return;
+  const rules=settings();
+  const updated=await window.workstationRole.request('exam.read',{date:scene.date,event:scene.event,...rules});
+  if(updated.revision!==scene.revision)throw Error('場次已在其他裝置更新，請重新載入。');
+  const entries=new Map(scene.rows.map(row=>[row.name,row]));
+  updated.rows=updated.rows.map(row=>{
+   const existing=entries.get(row.name);
+   return existing?{...row,time:existing.time,status:existing.status,note:existing.note}:row;
+  });
+  show(updated);report('已重新讀取正式差勤。');
+ });
+ form.onsubmit=e=>{
+  e.preventDefault();
+  if(!scene||scene.confirmed)return;
+  const finalize=e.submitter===$('examConfirm');
+  return run(async()=>{
+   const rules=settings();
+   if(scene.rows.some(row=>row.status==='有效'&&!row.time))throw Error('有效成績須有原始計時。');
+   if(finalize&&!confirm('確認本場次成績？確認後會鎖定計分標準和分數。'))return;
+   const result=await window.workstationRole.request('exam.save',{
+    date:scene.date,event:scene.event,revision:scene.revision,...rules,confirm:finalize,
+    entries:scene.rows.map(({name,status,time,note})=>({name,status,time,note}))
+   });
+   show({...scene,...rules,...result});report(finalize?'成績已確認並鎖定。':'草稿已存入雲端。');
+  });
+ };
+})();
+</script>
 </html>
