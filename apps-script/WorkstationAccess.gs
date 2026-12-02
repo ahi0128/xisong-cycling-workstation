@@ -8,8 +8,8 @@ const BRIEF_ACTIONS = ['brief.read','brief.write'];
 const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borrow','equipment.return','equipment.editAsset','equipment.editLoan','equipment.removeAsset'];
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'brief.read', ...LEAVE_SELF],
-  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'ledger.read', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'ledger.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
   deputy: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
@@ -51,6 +51,7 @@ function doPost(event) {
       const opening = book.getSheetByName('月結').getRange('B2').getValue();
       return workstationJson_({values, opening});
     }
+    if (request.action.startsWith('exam.')) return workstationJson_(workstationExam_(request, props));
     if (request.action === 'report.publish') return workstationJson_(requestWorkstationReport_(request.month, props));
     if (!request.action.startsWith('attendance.')) return workstationJson_(workstationFeature_(request, profile, props));
     if (!workstationValidDate_(request.date) || !WORKSTATION_SESSIONS.includes(request.period))
@@ -814,5 +815,96 @@ function weeklyQueue_(request, props) {
       weeklyWriteRow_(reportSheet, reportSheet.getLastRow() + 1, [email,id,request.weekEnd,JSON.stringify(published)]);
     });
     return {published:selections.length};
+  });
+}
+
+const EXAM_GROUPS = {
+  '短距離':'許祐宸 黃禎宏 徐睿呈',
+  '中長距離':'劉昊哲 吳昊謙 李亞郡 楊立宇 郭祐誠 陳郁凱 林志翰 楊崇丕',
+  '公路':'林羿州 莊承恩 林柏鈞 莊麒鋒 陳俞安 顏佑丞'
+};
+const EXAM_COLUMNS = ['測驗日期','項目','評分起日','評分迄日','滿分時間（百分秒）','扣1分間距（百分秒）','姓名','組別','狀態','原始時間（百分秒）','術科分數','差勤扣分','扣分後成績','備註','扣分明細','場次狀態','版本','更新時間'];
+function workstationExam_(request, props) {
+  const {date,event} = request;
+  if (!workstationValidDate_(date) || !['climb','sprint'].includes(event)) return {error:'exam_invalid'};
+  return workstationLocked_(() => {
+    const id = props.getProperty('WORKSTATION_EXAM_BOOK_ID');
+    let sheet = id ? workstationSheet_(SpreadsheetApp.openById(id),'成績紀錄',EXAM_COLUMNS) : null;
+    const stored = (sheet ? sheet.getDataRange().getValues().slice(1) : [])
+      .map((row,i) => ({row,line:i+2})).filter(({row}) => row[0] === date && row[1] === event);
+    const first = stored[0]?.row;
+    const revision = first?.[16] || '';
+    const confirmed = first?.[15] === '已確認';
+    const writing = request.action === 'exam.save';
+    if (writing && (confirmed || request.revision !== revision)) return {error:'exam_stale'};
+    const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+    const roster = workstationSheet_(book,'隊費固定名單',['姓名','年級']).getDataRange().getDisplayValues().slice(1);
+    const names = new Set(roster.map(row=>row[0].trim()).filter(Boolean));
+    const groups = Object.entries(EXAM_GROUPS).flatMap(([group,list])=>list.split(' ').map(name=>({name,group})));
+    const other = [...names].filter(name=>!groups.some(person=>person.name===name) && !['陳鈞鴻','鍾承勳'].includes(name));
+    const missing = groups.filter(person=>!names.has(person.name)).map(person=>person.name);
+    const eligible = stored.length ? stored.map(({row})=>({
+      name:row[6],group:row[7],status:row[8],time:row[9]||null,note:row[13]||''
+    })) : groups.filter(person=>names.has(person.name) && (event==='sprint')===(person.group==='短距離'));
+    const start = request.start ?? first?.[2] ?? date;
+    const end = request.end ?? first?.[3] ?? date;
+    const target = request.target ?? first?.[4] ?? (event==='sprint'?3500:63000);
+    const step = request.step ?? first?.[5] ?? (event==='sprint'?10:500);
+    if (![start,end].every(workstationValidDate_) || start>end ||
+        ![target,step].every(n=>Number.isSafeInteger(n)&&n>0&&n<=8640000)) return {error:'exam_invalid'};
+    if (writing && (!eligible.length || !Array.isArray(request.entries) || request.entries.length!==eligible.length)) return {error:'exam_invalid'};
+    const deductions = {'缺課':2,'遲到':1,'早退':1,'遲到及早退':2};
+    const latest = new Map();
+    const pending = new Map();
+    if (!confirmed) {
+      const relevant = new Set(eligible.map(person=>person.name));
+      const log = workstationSheet_(book,'學生差勤',['日期','時段','姓名','差勤','登錄時間']);
+      for (const [day,period,name,status] of log.getDataRange().getDisplayValues().slice(1))
+        if (day>=start && day<=end && relevant.has(name) && WORKSTATION_SESSIONS.includes(period))
+          latest.set(JSON.stringify([day,period,name]),{day,period,name,status});
+      const leaves = book.getSheetByName('隊員差勤申請');
+      if (leaves) for (const [,name,day,period,type,,status] of leaves.getDataRange().getDisplayValues().slice(1))
+        if (type==='請假' && status==='待確認' && day>=start && day<=end && relevant.has(name)) {
+          const key=JSON.stringify([day,period,name]);
+          pending.set(key,{day,period,name});
+        }
+    }
+    const rows = [];
+    for (const [i,person] of eligible.entries()) {
+      const entry = writing ? request.entries[i] : person;
+      if (!entry || entry.name!==person.name) return {error:'exam_invalid'};
+      const {status='未測', time=null, note=''} = entry;
+      if (!['未測','有效','待補測','作廢'].includes(status) ||
+          (time!==null && (!Number.isSafeInteger(time)||time<=0||time>8640000)) ||
+          (status==='有效'&&time===null) || typeof note!=='string' || note.length>300) return {error:'exam_invalid'};
+      const historical = stored[i]?.row;
+      const details = confirmed ? JSON.parse(historical[14]) : [...latest.values()].filter(item=>item.name===person.name && deductions[item.status]);
+      const issues = confirmed ? [] : [...pending.values()].filter(item=>item.name===person.name)
+        .map(item=>({...item,status:latest.get(JSON.stringify([item.day,item.period,item.name]))?.status||'未登錄'}));
+      const deduction = confirmed ? historical[11] : details.reduce((sum,item)=>sum+deductions[item.status],0);
+      const score = confirmed ? historical[10] : status==='有效' ? Math.max(0,100-Math.ceil(Math.max(0,time-target)/step)) : null;
+      const total = score===null||score==='' ? null : Math.max(0,score-deduction);
+      rows.push({name:person.name,group:person.group,status,time,note,score,deduction,total,details,issues});
+    }
+    if (!writing) return {date,event,start,end,target,step,revision,confirmed,rows,other,missing};
+    if (request.confirm && rows.some(row=>row.issues.length)) return {error:'exam_pending'};
+    if (request.confirm && !rows.some(row=>row.status==='有效')) return {error:'exam_invalid'};
+    if (!sheet) {
+      const destination = SpreadsheetApp.create('西松自由車隊｜術科成績');
+      sheet = destination.getSheets()[0].setName('成績紀錄');
+      sheet.getRange(1,1,1,EXAM_COLUMNS.length).setValues([EXAM_COLUMNS]);
+      sheet.setFrozenRows(1);
+      props.setProperty('WORKSTATION_EXAM_BOOK_ID',destination.getId());
+    }
+    const line = stored[0]?.line || sheet.getLastRow()+1;
+    if (stored.some((entry,i)=>entry.line!==line+i)) return {error:'exam_stale'};
+    const next = Utilities.getUuid();
+    const at = new Date().toISOString();
+    sheet.getRange(line,1,rows.length,EXAM_COLUMNS.length).setValues(rows.map(row=>[
+      "'"+date,event,"'"+start,"'"+end,target,step,row.name,row.group,row.status,row.time??'',
+      row.score??'',row.deduction,row.total??'',row.note?"'"+row.note:'',JSON.stringify(row.details),
+      request.confirm?'已確認':'草稿',next,at
+    ]));
+    return {revision:next,confirmed:Boolean(request.confirm),rows};
   });
 }
