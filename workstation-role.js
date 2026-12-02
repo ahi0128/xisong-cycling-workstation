@@ -49,6 +49,9 @@
     weekly_stale:'草稿、帳號或發布狀態已有更新，請重新核對名單。',
     weekly_invalid:'請確認週報草稿和通訊錄姓名相符，並核對日期及欄位。',
     weekly_binding_conflict:'此帳號或 Intervals 選手 ID 已有其他綁定，請先核對。',
+    exam_invalid:'請核對測驗場次、名單、原始計時與評分期間。',
+    exam_stale:'場次已確認或被更新，請重新開啟場次。',
+    exam_pending:'評分期間仍有請假待審，請先處理並更新差勤。',
     busy:'資料正在儲存，請稍後重試。'
    }[result.error]||'無法完成這項操作，請重新核對資料。');
   }
@@ -94,7 +97,7 @@
   coachRole=isCoach;
   $('openFinanceReview').hidden=!(isCoach||profile.role==='treasurer');
   for(const button of document.querySelectorAll('#workstationNav [data-view]')) {
-   button.hidden=!isCoach && !views.includes(button.dataset.view) && !publicViews.includes(button.dataset.view);
+   button.hidden=button.dataset.view==='exams' ? !allowedActions.includes('exam.read') : !isCoach && !views.includes(button.dataset.view) && !publicViews.includes(button.dataset.view);
   }
   $('loadCloud').hidden=!isCoach;
   if(isCoach) $('loadCloud').textContent=allowedActions.includes('ledger.read')?'重新整理正式帳簿':'連線正式帳簿';
