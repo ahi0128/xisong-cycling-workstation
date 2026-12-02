@@ -182,6 +182,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <p id="examStatus" role="status"></p>
 <div id="examSetup" hidden>
 <p id="examRule"></p>
+<p id="examAttendancePeriod"></p>
 <form id="examForm">
 <div style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap">
 <label>差勤評分起日<input name="start" type="date" required></label>
@@ -2335,14 +2336,20 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
   controls.target.value=clock(next.target,next.event);controls.step.value=seconds(next.step);
   setup.hidden=false;
   $('examRule').textContent=next.date+' ｜ '+labels[next.event]+'｜'+clock(next.target,next.event)+' 滿分，超時每 '+seconds(next.step)+' 秒扣 1 分';
+  $('examAttendancePeriod').textContent='差勤扣分依據｜'+next.start+' 至 '+next.end;
   renderRows();
  }
  async function run(action) {
   if(busy)return;
   busy=true;
   for(const c of panel.querySelectorAll('button'))c.disabled=true;
+  controls.start.readOnly=controls.end.readOnly=true;
   try{await action()}catch(e){report(e.message,true)}
-  finally{busy=false;for(const c of panel.querySelectorAll('button'))c.disabled=false}
+  finally{
+   busy=false;
+   controls.start.readOnly=controls.end.readOnly=false;
+   for(const c of panel.querySelectorAll('button'))c.disabled=false;
+  }
  }
  const selected=()=>({date:$('examDate').value,event:$('examEvent').value});
  function settings() {
@@ -2373,7 +2380,8 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
    renderRows();
   }catch(e){report(e.message,true)}
  };
- $('examRefresh').onclick=()=>run(async()=>{
+ function refreshExamAttendance(){
+  return run(async()=>{
   if(!form.reportValidity())return;
   const rules=settings();
   const updated=await window.workstationRole.request('exam.read',{date:scene.date,event:scene.event,...rules});
@@ -2383,8 +2391,18 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
    const existing=entries.get(row.name);
    return existing?{...row,time:existing.time,status:existing.status,note:existing.note}:row;
   });
-  show(updated);report('已重新讀取正式差勤。');
- });
+  show(updated);report('已讀取正式差勤｜'+updated.start+' 至 '+updated.end);
+  });
+ }
+ $('examRefresh').onclick=refreshExamAttendance;
+ for(const key of ['start','end'])controls[key].onchange=()=>{
+  if(!scene||scene.confirmed)return;
+  if(!controls.start.value||!controls.end.value||controls.start.value>controls.end.value){
+   report('請確認差勤評分起訖日。目前仍顯示上次讀取的扣分。',true);
+   return;
+  }
+  return refreshExamAttendance();
+ };
  form.onsubmit=e=>{
   e.preventDefault();
   if(!scene||scene.confirmed)return;
