@@ -38,7 +38,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <main>
 <header><p class="site-label">管理工作站</p><h1>西松高中自由車隊｜帳務與賽事管理工作站</h1>
 <div class="header-actions"><button type="button" id="openFinanceReview" hidden>帳務送審／審核</button><button type="button" id="roleLogin" class="primary" hidden>使用 Google 帳號登入工作站</button><button type="button" id="loadCloud" hidden>教練｜連線正式帳簿</button><a href="https://docs.google.com/spreadsheets/d/1oKpiOXH6U_5lv7bbhmL0_SWyb2ifmWZGt4aAZkL1eA8/edit?usp=drivesdk" target="_blank" rel="noopener noreferrer">開啟正式雲端帳本</a></div>
-<p id="ledgerSource" role="status">幹部請登入工作站。教練可另行連線正式帳簿，授權試算表和雲端硬碟後即可記帳與上傳憑證。</p>
+<p id="ledgerSource" role="status">請使用 Google 帳號登入工作站。</p>
 </header>
 <section id="financeReview" hidden aria-labelledby="financeRole">
 <h2 id="financeRole">帳務送審</h2>
@@ -1047,7 +1047,10 @@ async function switchView(view){
   try{await loadDuesRoster()}catch(error){feedback('無法載入雲端固定名單：'+error.message,'duesRosterStatus','error')}
   return;
  }
- if(view==='ledger')return;
+ if(view==='ledger'){
+  if(window.workstationRole?.can('ledger.read')&&!cloudLedger)await refreshOfficialLedger();
+  return;
+ }
  const [title,path]=raceViews[view];
  const international=view==='international';
  const canManageRaces=!international&&(Boolean(cloudLedger)||Boolean(window.workstationRole?.isCoach()));
@@ -1661,7 +1664,7 @@ async function sheetsRequest(path,options={}){
    response.status===401?'Google 授權已失效，請再按一次儲存。':'雲端帳簿請求失敗（'+response.status+'），請重試。');
   return response.json();
  }
-const briefRoles=['教練','隊長','副隊長','文書','總務','經理'];
+const briefRoles=['教練','助理教練','隊長','副隊長','文書','總務','經理'];
 const briefHeaders=["日期","職務欄","類型","通知對象","留言人","事項","登錄時間"];
 const briefRange='/values/'+encodeURIComponent("'今日交接'!A1:G");
 const briefDialog=$('briefDialog'),briefForm=$('briefForm');
@@ -1853,11 +1856,15 @@ briefForm.onsubmit=event=>{
 };
 
 async function loadCloudLedger({signIn=false}={}){
- await authorizeSheets(signIn,false);
- const ranges=["'收支明細'!A1:H","'月結'!B2"].map(range=>'ranges='+encodeURIComponent(range)).join('&');
- const data=await sheetsRequest('/values:batchGet?'+ranges);
- const [entries,balance]=data.valueRanges;
- cloudLedger={rows:parseCloudRows(entries.values??[]),opening:toCloudCents(balance.values?.[0]?.[0],true)};
+ if(window.workstationRole?.can('ledger.read')){
+  const {values,opening}=await window.workstationRole.request('ledger.read');
+  cloudLedger={rows:parseCloudRows(values),opening:toCloudCents(opening,true)};
+ }else{
+  await authorizeSheets(signIn,false);
+  const ranges=["'收支明細'!A1:H","'月結'!B2"].map(range=>'ranges='+encodeURIComponent(range)).join('&');
+  const {valueRanges:[entries,balance]}=await sheetsRequest('/values:batchGet?'+ranges);
+  cloudLedger={rows:parseCloudRows(entries.values??[]),opening:toCloudCents(balance.values?.[0]?.[0],true)};
+ }
  showingLocalLedger=false;
  $('viewLocal').setAttribute('aria-pressed','false');
  $('loadCloud').textContent='重新整理正式帳簿';
@@ -1871,8 +1878,19 @@ async function loadCloudLedger({signIn=false}={}){
  $('ledger').hidden=activeView!=='ledger';
  feedback('目前顯示正式雲端帳簿。','ledgerSource','success');
  render();
- if(!briefOpenedOnLogin){briefOpenedOnLogin=true;void openBrief()}
  return cloudLedger;
+}
+async function refreshOfficialLedger(){
+ const control=$('loadCloud');
+ if(control.disabled)return;
+ control.disabled=true;
+ feedback('正在載入正式帳簿…','ledgerSource');
+ try{await loadCloudLedger({signIn:!cloudLedger})}
+ catch(error){
+  cloudLedger=undefined;
+  render();
+  feedback('無法載入正式帳簿：'+error.message,'ledgerSource','error');
+ }finally{control.disabled=false}
 }
 async function deleteCloudEntry(row,control){
  if(!confirm('刪除正式帳簿這筆紀錄？\n'+row.date+' ｜ '+row.title+' ｜ '+money(row.amount)+'\n憑證檔案會保留。'))return;
@@ -1989,7 +2007,7 @@ async function init(){
   feedback('目前顯示本機舊帳本。新增收支仍會寫入正式帳簿。','ledgerSource');
   render();
  };
- $('loadCloud').onclick=async()=>{const button=$('loadCloud');button.disabled=true;feedback('正在連線至正式帳簿…','ledgerSource');try{await loadCloudLedger({signIn:!cloudLedger})}catch(error){feedback(error.message,'ledgerSource','error')}finally{button.disabled=false}};
+ $('loadCloud').onclick=refreshOfficialLedger;
  for(let m=1;m<=12;m++)$('month').add(new Option(m+' 月',m));
  reset(today);render();
  for(const id of ['year','month'])$(id).onchange=()=>{
@@ -2170,5 +2188,5 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 </style>
 <script src="weekly-reports.js?v=2"></script>
 <script src="weekly-queue.js?v=2"></script>
-<script src="workstation-role.js?v=personal-weekly-2"></script>
+<script src="workstation-role.js?v=ledger-brief-1"></script>
 </html>
