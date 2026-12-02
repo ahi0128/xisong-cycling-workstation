@@ -8,8 +8,8 @@ const BRIEF_ACTIONS = ['brief.read','brief.write'];
 const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borrow','equipment.return','equipment.editAsset','equipment.editLoan','equipment.removeAsset'];
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'brief.read', ...LEAVE_SELF],
-  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'ledger.read', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
   deputy: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
@@ -44,6 +44,13 @@ function doPost(event) {
     if (request.action === 'profile') return workstationJson_({profile});
     if (!profile.actions.includes(request.action)) return workstationJson_({error:'forbidden'});
     if (request.action.startsWith('weekly.')) return workstationJson_(weeklyReports_(request, email, profile, props));
+    if (request.action === 'ledger.read') {
+      const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+      const sheet = book.getSheetByName('收支明細');
+      const values = sheet.getRange(1, 1, Math.max(1, sheet.getLastRow()), 8).getDisplayValues();
+      const opening = book.getSheetByName('月結').getRange('B2').getValue();
+      return workstationJson_({values, opening});
+    }
     if (request.action === 'report.publish') return workstationJson_(requestWorkstationReport_(request.month, props));
     if (!request.action.startsWith('attendance.')) return workstationJson_(workstationFeature_(request, profile, props));
     if (!workstationValidDate_(request.date) || !WORKSTATION_SESSIONS.includes(request.period))
@@ -160,7 +167,7 @@ function workstationJson_(payload) {
   return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(ContentService.MimeType.JSON);
 }
 
-const BRIEF_ROLES = {coach:'教練',assistant:'教練',captain:'隊長',deputy:'副隊長',secretary:'文書',treasurer:'總務',manager:'經理'};
+const BRIEF_ROLES = {coach:'教練',assistant:'助理教練',captain:'隊長',deputy:'副隊長',secretary:'文書',treasurer:'總務',manager:'經理'};
 const EQUIPMENT_PREFIXES = Object.freeze({
   '輪組':'WHL','車架':'FRM','休息把套件':'AER','手把':'BAR','坐墊／座管':'SAD',
   '電子功率':'ELC','齒盤傳動':'DRV','踏板':'PDL','安全裝備':'SAF','工具維修':'TLS',
@@ -187,9 +194,10 @@ function workstationFeature_(request, profile, props) {
     const body = workstationText_(request.body,500);
     const audience = request.audience;
     if (!BRIEF_KINDS.includes(request.kind) ||
-        !['全體','教練','隊長','副隊長','文書','總務','經理'].includes(audience)) throw new Error('Invalid brief');
+        !['全體',...Object.values(BRIEF_ROLES)].includes(audience)) throw new Error('Invalid brief');
+    const duty = manager && request.kind === '其他交接' && audience === '全體' && body.startsWith('[今日值勤]');
     return workstationLocked_(() => {
-      workstationAppend_(sheet,[today,role,request.kind,audience,author,body,new Date().toISOString()]);
+      workstationAppend_(sheet,[today,duty ? '教練' : role,request.kind,audience,author,body,new Date().toISOString()]);
       return {saved:1};
     });
   }
