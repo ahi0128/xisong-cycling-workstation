@@ -24,6 +24,8 @@
     session=undefined;
     coachRole=false;
     allowedActions=[];
+    cloudLedger=undefined;
+    render();
     document.dispatchEvent(new Event('workstation-role-changed'));
     for(const id of ['attendance','equipment','ledger','dues','contacts','openBrief','openFinanceReview','loadCloud']) $(id).hidden=true;
     for(const button of document.querySelectorAll('#workstationNav [data-view]'))button.hidden=!publicViews.includes(button.dataset.view);
@@ -95,16 +97,17 @@
    button.hidden=!isCoach && !views.includes(button.dataset.view) && !publicViews.includes(button.dataset.view);
   }
   $('loadCloud').hidden=!isCoach;
-  if(isCoach) $('loadCloud').textContent='連線正式帳簿';
+  if(isCoach) $('loadCloud').textContent=allowedActions.includes('ledger.read')?'重新整理正式帳簿':'連線正式帳簿';
   $('openBrief').hidden=!profile.actions.includes('brief.read');
   $('workstationNav').hidden=false;
   feedback('第 '+profile.level+' 層｜已登入工作站。','ledgerSource','success');
-  if(views.length) await switchView(views[0]);
+  if(isCoach && allowedActions.includes('ledger.read')) await switchView('ledger');
+  else if(views.length) await switchView(views[0]);
   if(profile.actions.includes('brief.read')) {
    const canPost=profile.actions.includes('brief.write');
    $('briefForm').hidden=!canPost;
    if(canPost){
-    const roles={coach:'教練',assistant:'教練',captain:'隊長',deputy:'副隊長'};
+    const roles={coach:'教練',assistant:'助理教練',captain:'隊長',deputy:'副隊長'};
     $('briefRole').value=roles[profile.role];
     $('briefRole').disabled=true;
     const author=$('briefForm').elements.namedItem('author');
