@@ -1013,8 +1013,10 @@ const contactDataRange=range=>'/values/'+encodeURIComponent("'車隊通訊錄'!"
 const contactForm=$('contactEditor'),contactPicker=$('contactStudent');
 const contactFields=['studentPhone','guardian','guardianPhone','note','studentEmail'];
 let contactRows=[],contactBusy=false;
-async function readContacts(){
- const {values=[]}=await sheetsRequest(contactDataRange('A1:G'));
+async function readContacts({viaWorkstation=false}={}){
+ const {values=[]}=viaWorkstation
+  ? await window.workstationRole.request('contacts.read')
+  : await sheetsRequest(contactDataRange('A1:G'));
  if(contactHeaders.some((name,i)=>values[0]?.[i]!==name))throw new Error('雲端通訊錄欄位不符。');
  return values.slice(1).map((cells,i)=>({cells,row:i+2})).filter(record=>record.cells[0]);
 }
@@ -1023,25 +1025,26 @@ function editContact(){
  contactForm.hidden=!record;
  if(record)contactFields.forEach((field,i)=>{contactForm.elements.namedItem(field).value=record.cells[i+2]??''});
 }
-async function runContactAction(action){
+async function runContactAction(action,{authorize=true}={}){
  if(contactBusy)return;
  contactBusy=true;
  const controls=[...$('contacts').querySelectorAll('input,select,textarea,button')];
  for(const control of controls)control.disabled=true;
- try{await authorizeSheets();await action()}
+ try{if(authorize)await authorizeSheets();await action()}
  catch(error){feedback(error.message,'contactsStatus','error')}
  finally{contactBusy=false;for(const control of controls)control.disabled=false;contactPicker.disabled=!contactRows.length}
 }
 async function loadContacts(){
+ const viaWorkstation=Boolean(window.workstationRole?.can('contacts.read'));
  return runContactAction(async()=>{
-  contactRows=await readContacts();
+  contactRows=await readContacts({viaWorkstation});
   const selected=contactPicker.value;
   const gradeOrder=['高三','高二','高一'];
   contactPicker.replaceChildren(new Option('選擇隊員',''),...contactRows.toSorted((a,b)=>gradeOrder.indexOf(a.cells[1])-gradeOrder.indexOf(b.cells[1])).map(({cells:[name,grade]})=>new Option(grade+' ｜ '+name,name)));
   contactPicker.value=contactRows.some(r=>r.cells[0]===selected)?selected:'';
   editContact();
   feedback('已載入 '+contactRows.length+' 位隊員。','contactsStatus','success');
- });
+ },{authorize:!viaWorkstation});
 }
 contactPicker.onchange=editContact;
 contactForm.onsubmit=event=>{
@@ -1319,8 +1322,11 @@ async function readDuesRates(){
  const result=await sheetsRequest('/developerMetadata:search',{
   method:'POST',body:JSON.stringify({dataFilters:[{developerMetadataLookup:lookup}]})
  });
+ return parseDuesRates((result.matchedDeveloperMetadata||[]).map(item=>item.developerMetadata));
+}
+function parseDuesRates(entries){
  const rates=new Map();
- for(const {developerMetadata:entry} of result.matchedDeveloperMetadata||[]){
+ for(const entry of entries){
   const [month,yuan]=String(entry.metadataValue).split(':');
   const amount=parseDuesRate(yuan);
   if(!validDuesMonth(month)||!amount||rates.has(month)||entry.metadataId!==duesRateId(month))
@@ -1376,6 +1382,9 @@ async function applyDuesRate(event){
 const duesHeaders=['繳費月份','姓名／代號','應繳金額','實繳金額','繳費日期','繳費狀態','備註'];
 async function readDuesPayments(){
  const {values=[]}=await sheetsRequest('/values/'+encodeURIComponent("'每月隊費繳納'!A:G"));
+ return parseDuesPayments(values);
+}
+function parseDuesPayments(values){
  if(duesHeaders.some((name,index)=>values[0]?.[index]!==name))throw new Error('雲端繳納分頁欄位不符。');
  return values.slice(1).flatMap((row,index)=>{
   const [month,name,expected,received,date,status,note]=row;
@@ -1456,10 +1465,18 @@ let cloudDuesRoster, cloudDuesPayments;
 let duesWritePending=false;
 async function loadDuesRoster(){
  feedback('正在載入雲端固定名單…','duesRosterStatus');
- await authorizeSheets();
- const [{values=[]}, payments, rates]=await Promise.all([
-  sheetsRequest('/values/'+encodeURIComponent("'隊費固定名單'!A:B")),readDuesPayments(),readDuesRates()
- ]);
+ let values,payments,rates;
+ if(window.workstationRole?.can('dues.read')){
+  const cloud=await window.workstationRole.request('dues.read');
+  values=cloud.roster;
+  payments=parseDuesPayments(cloud.payments);
+  rates=parseDuesRates(cloud.rates);
+ }else{
+  await authorizeSheets();
+  [{values=[]},payments,rates]=await Promise.all([
+   sheetsRequest('/values/'+encodeURIComponent("'隊費固定名單'!A:B")),readDuesPayments(),readDuesRates()
+  ]);
+ }
  cloudDuesPayments=payments;
  cloudDuesRates=rates;
  resetDuesRateChoice();
