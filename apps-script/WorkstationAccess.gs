@@ -8,8 +8,8 @@ const BRIEF_ACTIONS = ['brief.read','brief.write'];
 const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borrow','equipment.return','equipment.editAsset','equipment.editLoan','equipment.removeAsset'];
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'brief.read', ...LEAVE_SELF],
-  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'ledger.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
   deputy: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
@@ -44,6 +44,23 @@ function doPost(event) {
     if (request.action === 'profile') return workstationJson_({profile});
     if (!profile.actions.includes(request.action)) return workstationJson_({error:'forbidden'});
     if (request.action.startsWith('weekly.')) return workstationJson_(weeklyReports_(request, email, profile, props));
+    if (request.action === 'contacts.read' || request.action === 'dues.read') {
+      const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+      if (request.action === 'contacts.read') {
+        const sheet = book.getSheetByName('車隊通訊錄');
+        return workstationJson_({values:sheet.getRange(1,1,Math.max(1,sheet.getLastRow()),7).getDisplayValues()});
+      }
+      const roster = book.getSheetByName('隊費固定名單');
+      const payments = book.getSheetByName('每月隊費繳納');
+      const rates = book.createDeveloperMetadataFinder().withKey('xisong.monthly-dues.v1')
+        .withVisibility(SpreadsheetApp.DeveloperMetadataVisibility.DOCUMENT).find()
+        .map(entry=>({metadataId:entry.getId(),metadataValue:entry.getValue()}));
+      return workstationJson_({
+        roster:roster.getRange(1,1,Math.max(1,roster.getLastRow()),2).getDisplayValues(),
+        payments:payments.getRange(1,1,Math.max(1,payments.getLastRow()),7).getDisplayValues(),
+        rates
+      });
+    }
     if (request.action === 'ledger.read') {
       const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
       const sheet = book.getSheetByName('收支明細');
