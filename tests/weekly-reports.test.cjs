@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const {createHmac, randomUUID} = require('node:crypto');
 
 function setup() {
+ const external = [];
  const contacts = [
   ['姓名','年級','學生電話','家長／聯絡人','家長電話','備註','學生 Email'],
   ['甲','','','','','','a@example.com'],
@@ -33,7 +34,7 @@ function setup() {
   getSheetByName: name => sheets.get(name),
   insertSheet(name) { const sheet = makeSheet([]); sheets.set(name, sheet); return sheet; }
  };
- const emails = ['coach','a','b','assistant'].map(name => name + '@example.com');
+ const emails = ['coach','a','b','assistant','uni','off'].map(name => name + '@example.com');
  const sessions = Object.fromEntries(emails.map((email,i) => [String(i).repeat(72),email]));
  const settings = {WORKSTATION_BOOK_ID:'directory',WORKSTATION_ROLES:JSON.stringify({
   'coach@example.com':'coach','assistant@example.com':'assistant'
@@ -46,7 +47,8 @@ function setup() {
   PropertiesService:{getScriptProperties:() => ({getProperty:key=>settings[key],setProperty:(key,value)=>{settings[key]=value;}})},
   CacheService:{getScriptCache:() => ({get:key=>sessions[key.replace('workstation:','')]})},
   SpreadsheetApp:{
-   openById:id => id === 'directory' ? {getSheetByName:() => makeSheet(contacts)} : book,
+   openById:id => id === 'directory' ? {getSheetByName:name => name === '車隊通訊錄' ? makeSheet(contacts) :
+    name === '外部選手名冊' && external.length > 1 ? makeSheet(external) : null} : book,
    create:() => book, flush(){}
   },
   LockService:{getScriptLock:() => ({tryLock:() => true, releaseLock(){}})},
@@ -61,7 +63,7 @@ function setup() {
   report:{schema:1,athleteId,displayName:'西松'+name,weekStart:'2026-11-23',weekEnd:'2026-11-29',
    asOf:'2026-11-29',sessions:[],trend:[{},{},{},{}],internalCoachNote:'保密',...extra}
  });
- return {call,publish,contacts,settings};
+ return {call,publish,contacts,settings,external};
 }
 
 test('public and non-coach sessions cannot publish individual reports', () => {
@@ -259,4 +261,32 @@ test('coach queue lists students with attention flags first', () => {
  const report = call(0,'weekly.inspect',{weekEnd:'2026-11-29',id:'i2'}).report;
  assert.equal(report.phase.code,'taper');
  assert.equal(report.completeness.rpeRate,0.4);
+});
+
+test('external athletes (e.g. university) see only their own weekly report, bound by Intervals ID', () => {
+ const {call,settings,external} = setup();
+ external.push(['姓名','Google Email','Intervals 選手ID','所屬單位','狀態'],
+  ['林浩','uni@example.com','i50','大學部','啟用'],
+  ['停用者','off@example.com','i51','大學部','停用']);
+ settings.WEEKLY_INGEST_SECRET = 'a'.repeat(64);
+ const payload = JSON.stringify([queueDraft('i50','Lin Hao'),queueDraft('i51','停用者'),queueDraft('i1','甲')]);
+ const timestamp = Date.now();
+ const signature = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update(timestamp+'.'+payload).digest('hex');
+ const result = call(9,'weekly.ingest',{payload,timestamp,signature});
+ assert.equal(result.staged,2);
+ assert.equal(result.published,2);
+ const profile = call(4,'profile').profile;
+ assert.equal(profile.role,'athlete');
+ assert.equal(profile.name,'林浩');
+ assert.deepEqual([...profile.actions],['weekly.self']);
+ const reports = call(4,'weekly.self').reports;
+ assert.equal(reports.length,1);
+ assert.equal(reports[0].athleteId,'i50');
+ assert.equal(call(5,'profile').error,'forbidden');
+ for (const action of ['brief.read','leave.read','exam.self','attendance.read','contacts.read','weekly.preview'])
+  assert.equal(call(4,action).error,'forbidden');
+ const row = call(0,'weekly.preview').rows.find(item => item.id === 'i50');
+ assert.equal(row.name,'林浩');
+ assert.equal(row.status,'已發布');
+ assert.equal(call(0,'weekly.preview').rows.some(item => item.id === 'i51'),false);
 });

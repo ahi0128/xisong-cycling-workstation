@@ -8,6 +8,7 @@ const BRIEF_ACTIONS = ['brief.read','brief.write'];
 const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borrow','equipment.return','equipment.editAsset','equipment.editLoan','equipment.removeAsset'];
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
+  athlete: [WEEKLY_SELF],
   coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
@@ -127,9 +128,12 @@ function workstationProfile_(email, props) {
     const contacts = workstationSheet_(book, '車隊通訊錄',
       ['姓名','年級','學生電話','家長／聯絡人','家長電話','備註','學生 Email']);
     const last = contacts.getLastRow();
-    if (last < 2) return null;
-    const rows = contacts.getRange(2, 1, last - 1, 7).getDisplayValues();
+    const rows = last < 2 ? [] : contacts.getRange(2, 1, last - 1, 7).getDisplayValues();
     const matches = rows.filter(row => row[6].trim().toLowerCase() === address);
+    if (!matches.length) {
+      const external = externalAthletes_(book).filter(person => person.email === address);
+      return external.length === 1 ? {role:'athlete', name:external[0].name, level:1, actions:WORKSTATION_ACCESS.athlete} : null;
+    }
     if (matches.length !== 1 || !matches[0][0].trim()) return null;
     const name = matches[0][0].trim();
     if (rows.filter(row => row[0].trim() === name).length !== 1) return null;
@@ -559,7 +563,7 @@ function weeklyExcludedNames_(props) {
 function weeklyDirectory_(props) {
   const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
   const sheet = book.getSheetByName('車隊通訊錄');
-  if (!sheet || sheet.getLastRow() < 2) return [];
+  if (!sheet) return [];
   const excluded = weeklyExcludedNames_(props);
   const accounts = JSON.parse(props.getProperty('WORKSTATION_ROLES') || '{}');
   const studentRoles = new Set(['member','secretary','captain','deputy','treasurer','manager']);
@@ -567,7 +571,7 @@ function weeklyDirectory_(props) {
     .map(([email, profile]) => ({email:email.trim().toLowerCase(), role:profile?.role,
       key:typeof profile?.name === 'string' ? weeklyRosterName_(profile.name) : ''}))
     .filter(login => login.key && studentRoles.has(login.role) && weeklyEmail_(login.email));
-  return sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getDisplayValues()
+  const students = (sheet.getLastRow() < 2 ? [] : sheet.getRange(2, 1, sheet.getLastRow() - 1, 7).getDisplayValues())
     .filter(row => row[0].trim())
     .map(row => {
       const key = weeklyRosterName_(row[0]);
@@ -575,7 +579,21 @@ function weeklyDirectory_(props) {
       const matches = listed ? [] : logins.filter(login => login.key === key);
       return {name:row[0].trim(), key, email:listed || (matches.length === 1 ? matches[0].email : ''),
         accountConflict:matches.length > 1};
-    }).filter(person => !excluded.has(person.key));
+    });
+  const external = externalAthletes_(book).map(person => ({...person, key:'id:' + person.athleteId, accountConflict:false}));
+  return [...students, ...external].filter(person => !excluded.has(person.key) && !excluded.has(weeklyRosterName_(person.name)));
+}
+
+// 「外部選手名冊」：西松以外、由教練在 Intervals 指導的選手（例如大學部）。只開放查看自己的週報。
+// 欄位：姓名、Google Email、Intervals 選手ID、所屬單位、狀態（啟用／停用）。以 Intervals 選手 ID 綁定週報，不靠姓名比對。
+const EXTERNAL_ATHLETE_SHEET = '外部選手名冊';
+const EXTERNAL_ATHLETE_HEADERS = ['姓名','Google Email','Intervals 選手ID','所屬單位','狀態'];
+function externalAthletes_(book) {
+  const sheet = book.getSheetByName(EXTERNAL_ATHLETE_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  return workstationSheet_(book, EXTERNAL_ATHLETE_SHEET, EXTERNAL_ATHLETE_HEADERS).getDataRange().getDisplayValues().slice(1)
+    .map(row => ({name:row[0].trim(), email:row[1].trim().toLowerCase(), athleteId:row[2].trim(), active:row[4].trim() !== '停用'}))
+    .filter(person => person.active && person.name && /^i[0-9]{1,20}$/.test(person.athleteId));
 }
 
 function weeklyActiveStudent_(email, props) {
@@ -816,7 +834,7 @@ function weeklyStage_(input, props) {
       const key = weeklyRosterName_(item.displayName);
       const pins = bindings.filter(row => row[1] === item.athleteId);
       return !excluded.has(key) && !pins.some(row => excluded.has(weeklyRosterName_(row[3]))) &&
-        (directory.some(person => person.key === key) || pins.length > 0);
+        (directory.some(person => person.key === key || person.athleteId === item.athleteId) || pins.length > 0);
     });
     if (!relevant.length) return {staged:0, weekEnd:batches[0].weekEnd};
     const store = previous || weeklyStore_(props);
@@ -846,6 +864,7 @@ function weeklyCandidates_(store, weekEnd, props) {
     .filter(entry => !excluded.has(weeklyRosterName_(entry.report.displayName)) &&
       !bindings.some(row => row[1] === entry.id && excluded.has(weeklyRosterName_(row[3]))));
   const keys = entries.map(item => {
+    if (directory.some(person => person.athleteId === item.id)) return 'id:' + item.id;
     const pin = bindings.find(row => row[1] === item.id);
     return weeklyRosterName_(pin ? pin[3] : item.report.displayName);
   });
@@ -853,7 +872,7 @@ function weeklyCandidates_(store, weekEnd, props) {
     const key = keys[index];
     const originalKey = weeklyRosterName_(entry.report.displayName);
     const people = directory.filter(person => person.key === key);
-    const pointsElsewhere = originalKey !== key && directory.some(person => person.key === originalKey);
+    const pointsElsewhere = !key.startsWith('id:') && originalKey !== key && directory.some(person => person.key === originalKey);
     const person = people[0];
     const hasMatch = people.length === 1;
     let status = 'ready';
