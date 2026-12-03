@@ -142,7 +142,8 @@
   }
   const step = Math.max(1, Math.ceil(labels.length / 6));
   labels.forEach((text, i) => {
-   if (i % step === 0 || i === labels.length - 1)
+   const last = labels.length - 1;
+   if (i === last || (i % step === 0 && last - i >= step * 0.7))
     graph.append(svg('text', {x:x(i), y:height - 6, 'font-size':9, fill:COLORS.muted,
      'text-anchor':labels.length > 1 && i === labels.length - 1 ? 'end' : labels.length > 1 && i === 0 ? 'start' : 'middle'}, text));
   });
