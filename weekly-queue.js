@@ -60,6 +60,12 @@
    const who = line.insertCell();
    const detail = line.insertCell();
    who.append(element('strong',row.name),element('div',row.email || '—'));
+   for (const flag of row.attention || []) {
+    const tag = element('div',({high:'● 優先',medium:'● 留意',low:'● 提醒'})[flag.level] + '：' + flag.reason);
+    tag.style.color = ({high:'#9C0006',medium:'#7a4b00',low:'#1F4E79'})[flag.level];
+    tag.style.fontSize = '.86rem';
+    who.append(tag);
+   }
    if (row.id) {
     const view = element('button','查看');
     view.type = 'button';
@@ -91,7 +97,9 @@
   list.append(grid);
   const done = result.rows.filter(row => row.status === '已發布').length;
   const pending = result.rows.filter(row => row.status !== 'ready' && row.status !== '已發布').length;
-  status.textContent = result.weekEnd + '｜已發布 ' + done + ' 人｜待發布 ' + (selection.length - done) + ' 人｜需處理 ' + pending + ' 人';
+  const urgent = result.rows.filter(row => (row.attention || []).some(flag => flag.level === 'high')).length;
+  const watch = result.rows.filter(row => (row.attention || []).length).length;
+  status.textContent = result.weekEnd + '｜需優先關注 ' + urgent + ' 人｜有提醒 ' + watch + ' 人（排在最前面）｜已發布 ' + done + ' 人｜待發布 ' + (selection.length - done) + ' 人｜名單待處理 ' + pending + ' 人';
  }
  async function inspect(row) {
   const target = get('weeklyInspect');

@@ -182,6 +182,8 @@
   header.append(el('p', '', md(report.weekStart) + '–' + md(report.weekEnd) + '｜資料截至 ' + report.asOf));
   header.append(el('p', '', '備戰 ' + (report.discipline || '待確認') + (report.plan ? '｜計畫 ' + report.plan : '') +
    (report.target ? '｜目標 ' + report.target : '')));
+  if (v2 && report.phase?.code && report.phase.code !== 'training')
+   header.append(el('p', 'wr-phase', report.phase.name + (finite(report.phase.weeksToTarget) ? '｜距目標賽事約 ' + Math.max(0, Math.round(report.phase.weeksToTarget * 7)) + ' 天' : '')));
   if (report.classificationNote) header.append(el('p', 'wr-small', report.classificationNote));
   root.append(header);
 
@@ -191,6 +193,18 @@
   const focusText = coachNote || ev.systemFocus || '';
   focus.append(el('p', 'wr-focus', focusText || '本週沒有特別提醒，照課表執行。'));
   if (focusText) focus.append(el('p', 'wr-small', coachNote ? '教練填寫' : '系統依本週數據產生；有疑問請問教練。'));
+
+  // 本週提醒（與教練看到的需注意項目相同）
+  if (v2 && report.attention?.length) {
+   const box = section(root, '本週提醒', '系統依本週數據自動列出值得注意的地方，教練也會看到同一份清單。「優先」請盡快和教練聊聊；「留意」和「提醒」照著調整就好。');
+   const list = el('ul', 'wr-flags');
+   for (const flag of report.attention) {
+    const item = el('li', 'wr-flag wr-' + ({high:'bad', medium:'warn', low:'info'})[flag.level]);
+    item.append(el('strong', '', ({high:'優先', medium:'留意', low:'提醒'})[flag.level]), document.createTextNode(flag.reason));
+    list.append(item);
+   }
+   box.append(list);
+  }
 
   // 訓練評價
   if (v2 && ev.label) {
@@ -260,7 +274,10 @@
    legend(box, [['CTL 體能', COLORS.blue], ['ATL 疲勞', COLORS.orange], ['TSB 狀態', COLORS.red], ['週負荷', COLORS.green, true]]);
    const h = report.health || {};
    const tsb = finite(h.tsb) ? h.tsb : trend.at(-1)?.tsb;
-   if (finite(tsb)) note(box, '目前 TSB ' + fmt(tsb, 1) + '：' + tsbText(tsb, sprint), tsb <= (sprint ? -20 : -25) ? 'warn' : '');
+   const tapering = v2 && report.phase?.code && report.phase.code !== 'training';
+   if (finite(tsb)) note(box, '目前 TSB ' + fmt(tsb, 1) + '：' + (tapering
+    ? (tsb <= -10 ? '已進入' + report.phase.name + '，TSB 仍偏低，代表疲勞還沒消。照課表減量、不要加練。' : '已進入' + report.phase.name + '，TSB 正在回升，疲勞逐漸消除，狀態朝比賽調整中。')
+    : tsbText(tsb, sprint)), tsb <= (sprint ? -20 : -25) || (tapering && tsb <= -10) ? 'warn' : '');
   }
 
   // 近四週峰值功率
@@ -312,6 +329,32 @@
     (finite(r.sleepBaseline) ? '（平常 ' + fmt(r.sleepBaseline, 1, ' 小時') + '）' : '') + '。高中選手建議每晚睡 8 小時以上。'));
   }
 
+  // 資料填寫
+  if (v2 && report.completeness) {
+   const c = report.completeness;
+   const box = section(root, '我的資料填寫', '週報準不準，取決於你每天記錄的資料。起床量 HRV 和靜息心率、填睡眠和疲勞，每次騎完填 RPE（1～10 分的主觀費力程度）。漏填越多，系統越難判斷你是不是太累。');
+   const days = (value, total) => finite(value) ? value + '/' + (finite(total) ? total : 7) + ' 天' : '—';
+   const items = [
+    ['恢復問卷（睡眠、疲勞等）', days(c.wellnessDays, c.expectedDays), finite(c.wellnessDays) ? c.wellnessDays / (c.expectedDays || 7) : null],
+    ['HRV', days(c.hrvDays, 7), finite(c.hrvDays) ? c.hrvDays / 7 : null],
+    ['靜息心率', days(c.restingHeartRateDays, 7), finite(c.restingHeartRateDays) ? c.restingHeartRateDays / 7 : null],
+    ['騎完填 RPE', pct(c.rpeRate), c.rpeRate],
+   ];
+   for (const [label, text, ratio] of items) {
+    const line = el('div', 'wr-bar-row');
+    line.append(el('span', 'wr-bar-label', label));
+    const bar = el('span', 'wr-bar');
+    const fill = el('i');
+    fill.style.width = Math.min(100, Math.max(0, (finite(ratio) ? ratio : 0) * 100)) + '%';
+    fill.style.background = !finite(ratio) ? '#c5d0db' : ratio >= 0.8 ? COLORS.green : ratio >= 0.5 ? COLORS.orange : COLORS.red;
+    bar.append(fill);
+    line.append(bar, el('span', 'wr-bar-value', text));
+    box.append(line);
+   }
+   const low = items.filter(([, , ratio]) => finite(ratio) && ratio < 0.8).map(([label]) => label);
+   note(box, low.length ? '下週加油，以下項目請盡量填完整：' + low.join('、') + '。' : '資料填得很完整，繼續保持！', low.length ? 'warn' : 'good');
+  }
+
   // 逐堂課表
   {
    const box = section(root, '逐堂課表', '每一堂計畫課表和你實際完成的對照。「額外訓練」是課表外的活動；「資料受限」是活動內容讀不到。');
@@ -348,7 +391,7 @@
  .wr-note{border-radius:8px;padding:.45rem .6rem;margin:.5rem 0;background:#F3F7FB;font-size:.9rem}
  .wr-good{background:#E7F3EA;color:#2d5a34}.wr-warn{background:#FFF4DE;color:#7a4b00}.wr-bad{background:#FBE8EA;color:#7d2430}.wr-info{background:#EAF2FA;color:#1F4E79}
  .wr-badge{display:inline-block;font-weight:700;border-radius:999px;padding:.15rem .8rem;margin:.1rem 0 .4rem}
- .wr-bar-row{display:grid;grid-template-columns:5.5rem 1fr;gap:.2rem .6rem;align-items:center;margin:.35rem 0}
+ .wr-bar-row{display:grid;grid-template-columns:7.2rem 1fr;gap:.2rem .6rem;align-items:center;margin:.35rem 0}
  .wr-bar{height:.7rem;background:#EEF2F6;border-radius:999px;overflow:hidden}.wr-bar i{display:block;height:100%}
  .wr-bar-value{grid-column:2;font-size:.84rem;color:#41546a}
  .wr-donut-row{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}.wr-donut{width:120px;height:120px}
@@ -361,6 +404,10 @@
  .wr-sessions{list-style:none;padding:0;margin:0}.wr-sessions li{border-bottom:1px solid #e3eaf2;padding:.45rem 0}
  .wr-session-top{display:flex;gap:.5rem;align-items:baseline}.wr-date{color:#5B6B7B;font-size:.84rem;min-width:2.8rem}
  .wr-session-name{flex:1;font-weight:600}.wr-result{font-size:.84rem;background:#ECF3F9;border-radius:6px;padding:0 .4rem;white-space:nowrap}
+ .wr-phase{display:inline-block;background:#FFF4DE;color:#7a4b00;border-radius:999px;padding:.1rem .7rem;font-weight:700;margin:.35rem 0 .1rem!important}
+ .wr-flags{list-style:none;padding:0;margin:0}.wr-flag{border-radius:8px;padding:.4rem .6rem;margin:.35rem 0;font-size:.92rem}
+ .wr-flag strong{margin-right:.5rem}
+ .wr-bar-row .wr-bar-label{font-size:.9rem}
  .wr-footer{font-size:.84rem;color:#5B6B7B;text-align:center;margin:.4rem 0 .2rem}`;
  document.head.append(style);
  window.weeklyReportView = {render};

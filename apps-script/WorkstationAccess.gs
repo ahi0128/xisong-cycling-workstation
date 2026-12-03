@@ -635,6 +635,12 @@ function weeklyCleanReport_(input) {
       loadChange:n(evaluation.loadChange), hoursRatio:n(evaluation.hoursRatio),
       loadRatio:n(evaluation.loadRatio), sessionRatio:n(evaluation.sessionRatio)},
     health:{ctl:n(health.ctl), atl:n(health.atl), tsb:n(health.tsb)},
+    phase:{code:['training','taper','race_week'].includes(o(input.phase).code) ? o(input.phase).code : 'training',
+      name:t(o(input.phase).name,20), weeksToTarget:n(o(input.phase).weeksToTarget)},
+    attention:(Array.isArray(input.attention) ? input.attention : []).slice(0,12)
+      .filter(flag => ['high','medium','low'].includes(flag?.level)).map(flag => ({level:flag.level, reason:t(flag.reason,80)})),
+    completeness:Object.fromEntries(['wellnessDays','expectedDays','hrvDays','restingHeartRateDays','rpeRate','fatigueRate','sleepRate']
+      .map(key => [key,n(o(input.completeness)[key])])),
     power:{labels:(Array.isArray(power.labels) ? power.labels : []).slice(0,3).map(label => t(label,20)),
       rows:(Array.isArray(power.rows) ? power.rows : []).slice(0,4).map(row => ({
         weekEnd:t(row?.weekEnd,10), discipline:t(row?.discipline), load:cell(row?.load),
@@ -871,6 +877,11 @@ function weeklyCandidates_(store, weekEnd, props) {
   return candidates.sort((a,b) => a.name.localeCompare(b.name,'zh-Hant'));
 }
 
+function weeklyUrgency_(row) {
+  const rank = {high:0, medium:1, low:2};
+  return Math.min(3, ...(row.attention || []).map(flag => rank[flag.level]));
+}
+
 function weeklyPublishedNote_(store, email, id, weekEnd) {
   const row = weeklySheetRows_(workstationSheet_(store,'已發週報',WEEKLY_REPORTS))
     .find(item => item[0] === email && item[1] === id && item[2] === weekEnd);
@@ -896,8 +907,10 @@ function weeklyQueue_(request, props) {
     const weeks = [...new Set(weeklySheetRows_(queue).map(row => row[0]))].sort().reverse().slice(0,12);
     const weekEnd = weeks.includes(request.weekEnd) ? request.weekEnd : weeks[0];
     const rows = weekEnd ? weeklyCandidates_(store, weekEnd, props)
-      .map(({id,name,email,status,version}) => ({id,name,email,status,version,
-        note:status === '已發布' ? weeklyPublishedNote_(store, email, id, weekEnd) : ''})) : [];
+      .map(({id,name,email,status,version,report}) => ({id,name,email,status,version,
+        attention:report && Array.isArray(report.attention) ? weeklyCleanReport_(report)?.attention || [] : [],
+        note:status === '已發布' ? weeklyPublishedNote_(store, email, id, weekEnd) : ''}))
+      .sort((a,b) => weeklyUrgency_(a) - weeklyUrgency_(b)) : [];
     return {weeks, weekEnd, rows};
   }
   if (!workstationValidDate_(request.weekEnd) || !Array.isArray(request.entries) ||

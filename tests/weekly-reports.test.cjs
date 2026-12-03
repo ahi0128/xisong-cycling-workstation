@@ -241,3 +241,22 @@ test('only the coach can inspect a queued report exactly as the student will see
  assert.equal(JSON.stringify(view.report),JSON.stringify(call(1,'weekly.self').reports[0]));
  assert.equal(call(0,'weekly.inspect',{weekEnd:'2026-11-29',id:'i9'}).error,'weekly_stale');
 });
+
+test('coach queue lists students with attention flags first', () => {
+ const {call,settings} = setup();
+ settings.WEEKLY_INGEST_SECRET = 'a'.repeat(64);
+ const calm = {...queueDraft('i1','甲'),schema:2,attention:[]};
+ const urgent = {...queueDraft('i2','乙'),schema:2,attention:[{level:'high',reason:'TSB -30，疲勞累積偏多'},{level:'bogus',reason:'drop'}],
+  phase:{code:'taper',name:'賽前減量期',weeksToTarget:1.6},completeness:{wellnessDays:3,expectedDays:7,rpeRate:0.4}};
+ const payload = JSON.stringify([calm,urgent]);
+ const timestamp = Date.now();
+ const signature = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update(timestamp+'.'+payload).digest('hex');
+ call(9,'weekly.ingest',{payload,timestamp,signature});
+ const rows = call(0,'weekly.preview').rows;
+ assert.equal(rows[0].name,'乙');
+ assert.equal(rows[0].attention.length,1);
+ assert.equal(rows[0].attention[0].level,'high');
+ const report = call(0,'weekly.inspect',{weekEnd:'2026-11-29',id:'i2'}).report;
+ assert.equal(report.phase.code,'taper');
+ assert.equal(report.completeness.rpeRate,0.4);
+});
