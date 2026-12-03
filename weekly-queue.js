@@ -41,7 +41,7 @@
   selection = [];
   approve.hidden = true;
   if (!result.rows.length) {
-   status.textContent = '目前沒有待確認的每週草稿。';
+   status.textContent = '目前沒有每週草稿。';
    return;
   }
   const grid = element('table','');
@@ -58,26 +58,31 @@
    const who = line.insertCell();
    const detail = line.insertCell();
    who.append(element('strong',row.name),element('div',row.email || '—'));
-   if (row.status !== 'ready') {
-    detail.textContent = row.status;
+   if (row.status !== 'ready' && row.status !== '已發布') {
+    detail.textContent = row.status + '｜需處理後才會發布';
     continue;
    }
+   const done = row.status === '已發布';
    const selected = element('input','');
    selected.type = 'checkbox';
-   selected.checked = true;
-   selected.setAttribute('aria-label','發布 ' + row.name);
+   selected.checked = !done;
+   selected.setAttribute('aria-label',(done ? '更新 ' : '發布 ') + row.name);
    const note = element('textarea','');
    note.rows = 2;
    note.maxLength = 500;
+   note.value = row.note || '';
    note.placeholder = '下週重點（選填）';
    note.setAttribute('aria-label',row.name + '的下週重點');
+   if (done) note.oninput = () => { selected.checked = true; };
    check.append(selected);
-   detail.append(element('div','可發布'),note);
+   detail.append(element('div',done ? '已自動發布｜修改下週重點後勾選更新' : '可發布'),note);
    selection.push({row,selected,note});
   }
   approve.hidden = !selection.length;
   list.append(grid);
-  status.textContent = result.weekEnd + '｜可發布 ' + selection.length + ' 人';
+  const done = result.rows.filter(row => row.status === '已發布').length;
+  const pending = result.rows.filter(row => row.status !== 'ready' && row.status !== '已發布').length;
+  status.textContent = result.weekEnd + '｜已發布 ' + done + ' 人｜待發布 ' + (selection.length - done) + ' 人｜需處理 ' + pending + ' 人';
  }
  async function load(weekEnd, message) {
   const current = ++revision;
@@ -129,8 +134,8 @@
   const entries = selection.filter(item => item.selected.checked).map(({row,note}) =>
    ({id:row.id,version:row.version,email:row.email,note:note.value}));
   const weekEnd = week.value;
-  if (!entries.length || !window.confirm('發布週結束 ' + weekEnd + ' 的 ' + entries.length + ' 份個人週報？')) return;
+  if (!entries.length || !window.confirm('發布或更新週結束 ' + weekEnd + ' 的 ' + entries.length + ' 份個人週報？')) return;
   const response = await request('weekly.approve',{weekEnd,entries});
-  if (current === revision && coach.open) await load(weekEnd,'已發布 ' + response.published + ' 份週報');
+  if (current === revision && coach.open) await load(weekEnd,'已發布／更新 ' + response.published + ' 份週報');
  });
 })();

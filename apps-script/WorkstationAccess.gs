@@ -714,7 +714,45 @@ function weeklyIngest_(request, props) {
   let difference = 0;
   for (let i = 0; i < expected.length; i++) difference |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
   if (difference !== 0) return {error:'forbidden'};
-  return weeklyStage_(JSON.parse(payload), props);
+  const staged = weeklyStage_(JSON.parse(payload), props);
+  if (staged.error || !staged.staged) return {...staged, published:0};
+  return {...staged, published:weeklyAutoPublish_(staged.weekEnd, props)};
+}
+
+// 每週自動匯入後，姓名、帳號與綁定都核對無誤（status 為 ready）的週報直接發布給隊員；
+// 其他狀態留在「待確認週報」由教練處理。教練之後仍可在同一視窗補填或修改下週重點。
+function weeklyAutoPublish_(weekEnd, props) {
+  const bookId = props.getProperty(WEEKLY_REPORT_STORE);
+  if (!bookId) return 0;
+  return workstationLocked_(() => {
+    const store = SpreadsheetApp.openById(bookId);
+    const ready = weeklyCandidates_(store, weekEnd, props).filter(item => item.status === 'ready');
+    return weeklyPublishSelections_(store, weekEnd, ready.map(item => ({...item, note:null})));
+  });
+}
+
+// 寫入或更新「已發週報」。同一隊員、選手 ID 與週次只保留一列；note 為 null 時沿用原本的下週重點。
+function weeklyPublishSelections_(store, weekEnd, selections) {
+  const reportSheet = workstationSheet_(store,'已發週報',WEEKLY_REPORTS);
+  const bindingSheet = workstationSheet_(store,'帳號綁定',WEEKLY_BINDINGS);
+  const bindings = weeklySheetRows_(bindingSheet);
+  const reports = weeklySheetRows_(reportSheet);
+  for (const {id,email,name,report,note} of selections) {
+    if (!bindings.some(row => row[0] === email)) {
+      const binding = [email,id,'啟用',name];
+      weeklyWriteRow_(bindingSheet, bindingSheet.getLastRow() + 1, binding);
+      bindings.push(binding);
+    }
+    const index = reports.findIndex(row => row[0] === email && row[1] === id && row[2] === weekEnd);
+    const published = weeklyCleanReport_(report);
+    let previousNote = '';
+    if (index >= 0) { try { previousNote = JSON.parse(reports[index][3]).coachNote || ''; } catch (_) {} }
+    published.coachNote = note === null ? previousNote : note.trim();
+    const values = [email,id,weekEnd,JSON.stringify(published)];
+    if (index >= 0) { weeklyWriteRow_(reportSheet, index + 2, values); reports[index] = values; }
+    else { weeklyWriteRow_(reportSheet, reportSheet.getLastRow() + 1, values); reports.push(values); }
+  }
+  return selections.length;
 }
 
 function weeklyStage_(input, props) {
@@ -798,6 +836,12 @@ function weeklyCandidates_(store, weekEnd, props) {
   return candidates.sort((a,b) => a.name.localeCompare(b.name,'zh-Hant'));
 }
 
+function weeklyPublishedNote_(store, email, id, weekEnd) {
+  const row = weeklySheetRows_(workstationSheet_(store,'已發週報',WEEKLY_REPORTS))
+    .find(item => item[0] === email && item[1] === id && item[2] === weekEnd);
+  try { return row ? JSON.parse(row[3]).coachNote || '' : ''; } catch (_) { return ''; }
+}
+
 function weeklyQueue_(request, props) {
   if (request.action === 'weekly.stage') return weeklyStage_(request.drafts, props);
   const bookId = props.getProperty(WEEKLY_REPORT_STORE);
@@ -809,7 +853,8 @@ function weeklyQueue_(request, props) {
     const weeks = [...new Set(weeklySheetRows_(queue).map(row => row[0]))].sort().reverse().slice(0,12);
     const weekEnd = weeks.includes(request.weekEnd) ? request.weekEnd : weeks[0];
     const rows = weekEnd ? weeklyCandidates_(store, weekEnd, props)
-      .map(({id,name,email,status,version}) => ({id,name,email,status,version})) : [];
+      .map(({id,name,email,status,version}) => ({id,name,email,status,version,
+        note:status === '已發布' ? weeklyPublishedNote_(store, email, id, weekEnd) : ''})) : [];
     return {weeks, weekEnd, rows};
   }
   if (!workstationValidDate_(request.weekEnd) || !Array.isArray(request.entries) ||
@@ -820,22 +865,12 @@ function weeklyQueue_(request, props) {
   return workstationLocked_(() => {
     const pool = weeklyCandidates_(store, request.weekEnd, props);
     const selections = request.entries.map(item => pool.find(candidate => candidate.id === item.id &&
-      candidate.version === item.version && candidate.status === 'ready' && candidate.email === item.email));
+      candidate.version === item.version && ['ready','已發布'].includes(candidate.status) && candidate.email === item.email));
     if (selections.some(item => !item)) return {error:'weekly_stale'};
-    const reportSheet = workstationSheet_(store,'已發週報',WEEKLY_REPORTS);
-    const bindingSheet = workstationSheet_(store,'帳號綁定',WEEKLY_BINDINGS);
-    const bindings = weeklySheetRows_(bindingSheet);
-    selections.forEach(({id,email,name,report}, index) => {
-      if (!bindings.some(row => row[0] === email))
-        weeklyWriteRow_(bindingSheet, bindingSheet.getLastRow() + 1, [email,id,'啟用',name]);
-      const published = weeklyCleanReport_(report);
-      published.coachNote = request.entries[index].note.trim();
-      weeklyWriteRow_(reportSheet, reportSheet.getLastRow() + 1, [email,id,request.weekEnd,JSON.stringify(published)]);
-    });
-    return {published:selections.length};
+    return {published:weeklyPublishSelections_(store, request.weekEnd,
+      selections.map((item, index) => ({...item, note:request.entries[index].note})))};
   });
 }
-
 // 術科分組名單只存在正式帳簿的「術科分組」工作表（欄位：姓名、組別），不寫入公開程式碼。
 // 第一次使用前，在 Apps Script 編輯器執行一次 setupExamGroupsSheet()，再填入每位隊員的組別。
 const EXAM_GROUP_SHEET = '術科分組';

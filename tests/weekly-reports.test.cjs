@@ -111,26 +111,36 @@ const queueDraft = (id, name, end = '2026-11-29') => ({
 });
 const selectionFor = (row, note = '') => ({id:row.id,version:row.version,email:row.email,note});
 
-test('signed ingestion stages matched students privately and requires coach approval', () => {
+test('signed ingestion auto-publishes verified students and leaves exceptions for the coach', () => {
  const {call,settings,contacts} = setup();
  settings.WEEKLY_INGEST_SECRET = 'a'.repeat(64);
+ contacts[2][6] = '';
  const payload = JSON.stringify([queueDraft('i1','西松高中 甲'),queueDraft('i2','乙'),queueDraft('i3','外隊')]);
  const timestamp = Date.now();
  const signature = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update(timestamp+'.'+payload).digest('hex');
  assert.equal(call(9,'weekly.ingest',{payload,timestamp,signature:'0'.repeat(64)}).error,'forbidden');
- assert.equal(call(9,'weekly.ingest',{payload,timestamp,signature}).staged,2);
+ const result = call(9,'weekly.ingest',{payload,timestamp,signature});
+ assert.equal(result.staged,2);
+ assert.equal(result.published,1);
+ assert.equal(call(1,'weekly.self').reports.length,1);
+ assert.equal(call(1,'weekly.self').reports[0].coachNote,'');
+ assert.equal(call(2,'weekly.self').error,'forbidden');
  assert.equal(call(1,'weekly.preview').error,'forbidden');
- assert.deepEqual(call(1,'weekly.self').reports,[]);
- const preview = call(0,'weekly.preview');
+ let preview = call(0,'weekly.preview');
+ assert.equal(preview.rows.find(row=>row.id==='i1').status,'已發布');
+ assert.equal(preview.rows.find(row=>row.id==='i2').status,'缺有效 Google 帳號');
  const entry = selectionFor(preview.rows.find(row=>row.id==='i1'),'照計畫執行');
  assert.equal(call(1,'weekly.approve',{weekEnd:preview.weekEnd,entries:[entry]}).error,'forbidden');
- contacts[1][6] = 'updated@example.com';
- assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[entry]}).error,'weekly_stale');
- contacts[1][6] = 'a@example.com';
  assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[entry]}).published,1);
+ const reports = call(1,'weekly.self').reports;
+ assert.equal(reports.length,1);
+ assert.equal(reports[0].coachNote,'照計畫執行');
+ preview = call(0,'weekly.preview');
+ assert.equal(preview.rows.find(row=>row.id==='i1').note,'照計畫執行');
+ const again = Date.now();
+ const resend = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update(again+'.'+payload).digest('hex');
+ assert.equal(call(9,'weekly.ingest',{payload,timestamp:again,signature:resend}).published,0);
  assert.equal(call(1,'weekly.self').reports[0].coachNote,'照計畫執行');
- assert.deepEqual(call(2,'weekly.self').reports,[]);
- assert.equal(call(0,'weekly.approve',{weekEnd:preview.weekEnd,entries:[entry]}).error,'weekly_stale');
 });
 
 test('duplicate names, missing emails, disabled accounts and stale drafts stay blocked', () => {

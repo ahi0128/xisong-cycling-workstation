@@ -2212,10 +2212,10 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
  <form method="dialog"><button type="submit">關閉</button></form>
  <h2 id="weeklyCoachTitle">發布選手週報</h2>
  <section id="weeklyQueuePanel" hidden>
-  <label id="weeklyQueueWeekLabel" hidden>待確認週次 <select id="weeklyQueueWeek"></select></label>
+  <label id="weeklyQueueWeekLabel" hidden>週次 <select id="weeklyQueueWeek"></select></label>
   <p id="weeklyQueueStatus" aria-live="polite"></p>
   <div id="weeklyQueueList" class="weekly-table"></div>
-  <button id="weeklyApprove" type="button" hidden>發布已勾選週報</button>
+  <button id="weeklyApprove" type="button" hidden>發布／更新已勾選週報</button>
   <details>
    <summary>手動補匯整週草稿</summary>
    <p><label>整週 JSON <input id="weeklyBatchFile" type="file" accept=".json,application/json"></label></p>
@@ -2243,7 +2243,7 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
  #weeklyReportContent h3{margin-top:1.2rem}
 </style>
 <script src="weekly-reports.js?v=2"></script>
-<script src="weekly-queue.js?v=2"></script>
+<script src="weekly-queue.js?v=3"></script>
 <script src="workstation-role.js?v=exams-2"></script>
 <dialog id="examSelfDialog" aria-labelledby="examSelfTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
