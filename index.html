@@ -56,7 +56,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <p id="financeReviewStatus" role="status"></p>
 <div id="financeItems"></div>
 </section>
-<nav id="workstationNav" aria-label="工作站功能"><button data-view="ledger" hidden aria-pressed="true">收支帳本</button> <button data-view="dues" hidden aria-pressed="false">隊費繳納</button> <button data-view="contacts" hidden aria-pressed="false">通訊錄</button> <button data-view="exams" hidden aria-pressed="false">術科成績</button> <button data-view="attendance" hidden aria-pressed="false">差勤</button> <button data-view="equipment" hidden aria-pressed="false">器材借用</button> <button data-view="team" aria-pressed="false">車隊參賽</button> <button data-view="domestic" aria-pressed="false">國內賽事</button> <button data-view="international" aria-pressed="false">國際賽事</button> <a href="https://ahi0128.github.io/xisong-cycling-parent/#monthly-reports">家長月報</a> <button id="openBrief" type="button" hidden>今日交接</button> <button id="openWeeklyReport" type="button" hidden>我的週報</button> <button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></nav>
+<nav id="workstationNav" aria-label="工作站功能"><button data-view="ledger" hidden aria-pressed="true">收支帳本</button> <button data-view="dues" hidden aria-pressed="false">隊費繳納</button> <button data-view="contacts" hidden aria-pressed="false">通訊錄</button> <button data-view="exams" hidden aria-pressed="false">術科成績</button> <button data-view="attendance" hidden aria-pressed="false">差勤</button> <button data-view="equipment" hidden aria-pressed="false">器材借用</button> <button data-view="team" aria-pressed="false">車隊參賽</button> <button data-view="domestic" aria-pressed="false">國內賽事</button> <button data-view="international" aria-pressed="false">國際賽事</button> <a href="https://ahi0128.github.io/xisong-cycling-parent/#monthly-reports">家長月報</a> <button id="openBrief" type="button" hidden>今日交接</button> <button id="openWeeklyReport" type="button" hidden>我的週報</button> <button id="openExamSelf" type="button" hidden>我的術科成績</button> <button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></nav>
 <div id="ledger" hidden>
 <section>
 <h2>選擇日期</h2><label>年份<input id="year" type="number" min="1900" max="9999" required></label><label>月份<select id="month"></select></label>
@@ -2244,7 +2244,63 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 </style>
 <script src="weekly-reports.js?v=2"></script>
 <script src="weekly-queue.js?v=2"></script>
-<script src="workstation-role.js?v=exams-1"></script>
+<script src="workstation-role.js?v=exams-2"></script>
+<dialog id="examSelfDialog" aria-labelledby="examSelfTitle">
+ <form method="dialog"><button type="submit">關閉</button></form>
+ <h2 id="examSelfTitle">我的術科成績</h2>
+ <p id="examSelfStatus" aria-live="polite"></p>
+ <div id="examSelfContent" class="weekly-table"></div>
+</dialog>
+<style>
+ #examSelfDialog{width:min(92vw,46rem);max-height:88vh;box-sizing:border-box}
+ #examSelfContent table{border-collapse:collapse;width:100%}
+ #examSelfContent th,#examSelfContent td{text-align:left;border-bottom:1px solid #d4dfed;padding:.5rem;white-space:nowrap}
+</style>
+<script>
+(() => {
+ const $id=id=>document.getElementById(id);
+ const dialog=$id('examSelfDialog'), status=$id('examSelfStatus'), content=$id('examSelfContent');
+ const labels={climb:'中央社區爬坡',sprint:'土地公廟 300 公尺上坡衝刺'};
+ const seconds=value=>(value/100).toFixed(2);
+ const clock=(value,event)=>value===null?'—':event==='climb'?Math.floor(value/6000)+':'+seconds(value%6000).padStart(5,'0'):seconds(value);
+ const show=value=>value===null||value===undefined||value===''?'—':String(value);
+ let version=0;
+ function render(results) {
+  content.replaceChildren();
+  if(!results.length){status.textContent='目前沒有已確認的術科成績。';return}
+  status.textContent='僅顯示教練已確認的場次。';
+  const table=document.createElement('table');
+  const head=table.createTHead().insertRow();
+  for(const name of ['測驗日期','項目','原始計時','術科分數','差勤扣分','扣分後成績'])head.append(Object.assign(document.createElement('th'),{textContent:name,scope:'col'}));
+  const body=table.createTBody();
+  for(const item of results) {
+   const tr=body.insertRow();
+   const valid=item.status==='有效';
+   for(const value of [item.date,labels[item.event]||item.event,valid?clock(item.time,item.event):item.status,show(item.score),item.deduction?'−'+item.deduction:'0',show(item.total)]) tr.insertCell().textContent=value;
+   if(item.details.length) {
+    const extra=body.insertRow().insertCell();
+    extra.colSpan=6;
+    extra.textContent='扣分明細（'+item.start+' 至 '+item.end+'）：'+item.details.map(d=>[d.day,d.period,d.status].join(' ')).join('、');
+   }
+  }
+  content.append(table);
+ }
+ $id('openExamSelf').onclick=async()=>{
+  const current=++version;
+  content.replaceChildren();status.textContent='讀取中…';
+  dialog.showModal();
+  try{const result=await window.workstationRole.request('exam.self');if(current===version)render(result.results||[])}
+  catch(error){if(current===version)status.textContent=error.message}
+ };
+ dialog.addEventListener('close',()=>{version+=1;content.replaceChildren();status.textContent=''});
+ document.addEventListener('workstation-role-changed',()=>{
+  const allowed=Boolean(window.workstationRole?.can('exam.self'));
+  $id('openExamSelf').hidden=!allowed;
+  if(!allowed&&dialog.open)dialog.close();
+ });
+})();
+</script>
+
 <script>
 (() => {
  const panel = $('exams'), form=$('examForm'), setup=$('examSetup'), status=$('examStatus');

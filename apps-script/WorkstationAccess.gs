@@ -7,14 +7,14 @@ const LEAVE_REVIEW = ['leave.board','leave.review'];
 const BRIEF_ACTIONS = ['brief.read','brief.write'];
 const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borrow','equipment.return','equipment.editAsset','equipment.editLoan','equipment.removeAsset'];
 const WORKSTATION_ACCESS = Object.freeze({
-  member: [WEEKLY_SELF, 'brief.read', ...LEAVE_SELF],
+  member: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
   coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  secretary: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
-  captain: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
-  deputy: [WEEKLY_SELF, 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
-  treasurer: [WEEKLY_SELF, 'brief.read', ...LEAVE_SELF],
-  manager: [WEEKLY_SELF, ...EQUIPMENT_ACTIONS, 'brief.read', ...LEAVE_SELF]
+  secretary: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
+  captain: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
+  deputy: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
+  treasurer: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
+  manager: [WEEKLY_SELF, 'exam.self', ...EQUIPMENT_ACTIONS, 'brief.read', ...LEAVE_SELF]
 });
 const WORKSTATION_SESSIONS = ['晨操', '下午訓練', '週六團練', '其他'];
 const WORKSTATION_ATTENDANCE = ['', '到課', '缺課', '遲到', '早退', '遲到及早退', '請假'];
@@ -68,6 +68,7 @@ function doPost(event) {
       const opening = book.getSheetByName('月結').getRange('B2').getValue();
       return workstationJson_({values, opening});
     }
+    if (request.action === 'exam.self') return workstationJson_(workstationExamSelf_(profile, props));
     if (request.action.startsWith('exam.')) return workstationJson_(workstationExam_(request, props));
     if (request.action === 'report.publish') return workstationJson_(requestWorkstationReport_(request.month, props));
     if (!request.action.startsWith('attendance.')) return workstationJson_(workstationFeature_(request, profile, props));
@@ -835,11 +836,40 @@ function weeklyQueue_(request, props) {
   });
 }
 
-const EXAM_GROUPS = {
-  '短距離':'許祐宸 黃禎宏 徐睿呈 陳鈞鴻',
-  '中長距離':'劉昊哲 吳昊謙 李亞郡 楊立宇 郭祐誠 陳郁凱 林志翰 楊崇丕',
-  '公路':'林羿州 莊承恩 林柏鈞 莊麒鋒 陳俞安 顏佑丞 吳秉豪 董青叡 鍾承勳'
-};
+// 術科分組名單只存在正式帳簿的「術科分組」工作表（欄位：姓名、組別），不寫入公開程式碼。
+// 第一次使用前，在 Apps Script 編輯器執行一次 setupExamGroupsSheet()，再填入每位隊員的組別。
+const EXAM_GROUP_SHEET = '術科分組';
+const EXAM_GROUP_NAMES = ['短距離','中長距離','公路'];
+function workstationExamGroups_(book) {
+  const sheet = book.getSheetByName(EXAM_GROUP_SHEET);
+  if (!sheet) return {error:'exam_groups_missing'};
+  const rows = workstationSheet_(book, EXAM_GROUP_SHEET, ['姓名','組別']).getDataRange().getDisplayValues().slice(1);
+  const groups = [];
+  const seen = new Set();
+  for (const [rawName, rawGroup] of rows) {
+    const name = String(rawName || '').trim();
+    const group = String(rawGroup || '').trim();
+    if (!name || !group) continue;
+    if (!EXAM_GROUP_NAMES.includes(group) || seen.has(name)) return {error:'exam_groups_invalid'};
+    seen.add(name);
+    groups.push({name, group});
+  }
+  return {groups};
+}
+function setupExamGroupsSheet() {
+  const props = PropertiesService.getScriptProperties();
+  const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+  if (book.getSheetByName(EXAM_GROUP_SHEET)) return '「術科分組」工作表已存在，未做任何變更。';
+  const names = workstationSheet_(book,'隊費固定名單',['姓名','年級']).getDataRange().getDisplayValues().slice(1)
+    .map(row => row[0].trim()).filter(Boolean);
+  const sheet = book.insertSheet(EXAM_GROUP_SHEET);
+  sheet.getRange(1,1,1,2).setValues([['姓名','組別']]);
+  sheet.setFrozenRows(1);
+  if (names.length) sheet.getRange(2,1,names.length,2).setNumberFormat('@').setValues(names.map(name => [name,'']));
+  sheet.getRange(2,2,Math.max(names.length,1)+50,1).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireValueInList(EXAM_GROUP_NAMES,true).setAllowInvalid(false).build());
+  return '已建立「術科分組」，請為每位隊員選擇組別。';
+}
 const EXAM_COLUMNS = ['測驗日期','項目','評分起日','評分迄日','滿分時間（百分秒）','扣1分間距（百分秒）','姓名','組別','狀態','原始時間（百分秒）','術科分數','差勤扣分','扣分後成績','備註','扣分明細','場次狀態','版本','更新時間'];
 function workstationExam_(request, props) {
   const {date,event} = request;
@@ -857,7 +887,9 @@ function workstationExam_(request, props) {
     const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
     const roster = workstationSheet_(book,'隊費固定名單',['姓名','年級']).getDataRange().getDisplayValues().slice(1);
     const names = new Set(roster.map(row=>row[0].trim()).filter(Boolean));
-    const groups = Object.entries(EXAM_GROUPS).flatMap(([group,list])=>list.split(' ').map(name=>({name,group})));
+    const grouping = workstationExamGroups_(book);
+    if (grouping.error) return grouping;
+    const groups = grouping.groups;
     const other = [...names].filter(name=>!groups.some(person=>person.name===name));
     const missing = groups.filter(person=>!names.has(person.name)).map(person=>person.name);
     const eligible = stored.length ? stored.map(({row})=>({
@@ -924,4 +956,27 @@ function workstationExam_(request, props) {
     ]));
     return {revision:next,confirmed:Boolean(request.confirm),rows};
   });
+}
+
+// 隊員只讀取「已確認」場次中自己姓名的成績；草稿、他人成績與教練備註都不回傳。
+function workstationExamSelf_(profile, props) {
+  const name = String(profile.name || '').trim();
+  if (!name) return {error:'exam_identity'};
+  const id = props.getProperty('WORKSTATION_EXAM_BOOK_ID');
+  if (!id) return {results:[]};
+  const sheet = SpreadsheetApp.openById(id).getSheetByName('成績紀錄');
+  if (!sheet) return {results:[]};
+  const parse = value => { try { const list = JSON.parse(value || '[]'); return Array.isArray(list) ? list : []; } catch (_) { return []; } };
+  const number = value => value === '' || value === null || value === undefined ? null : Number(value);
+  const results = sheet.getDataRange().getValues().slice(1)
+    .filter(row => String(row[6]).trim() === name && row[15] === '已確認')
+    .map(row => ({
+      date:String(row[0]), event:row[1], start:String(row[2]), end:String(row[3]),
+      target:number(row[4]), step:number(row[5]), group:row[7], status:row[8], time:number(row[9]),
+      score:number(row[10]), deduction:number(row[11]) || 0, total:number(row[12]),
+      details:parse(row[14]).filter(item => item && item.name === name)
+        .map(item => ({day:item.day, period:item.period, status:item.status}))
+    }))
+    .sort((a,b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  return {results};
 }
