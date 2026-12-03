@@ -2216,6 +2216,7 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
   <p id="weeklyQueueStatus" aria-live="polite"></p>
   <div id="weeklyQueueList" class="weekly-table"></div>
   <button id="weeklyApprove" type="button" hidden>發布／更新已勾選週報</button>
+  <div id="weeklyInspect" hidden></div>
   <details>
    <summary>手動補匯整週草稿</summary>
    <p><label>整週 JSON <input id="weeklyBatchFile" type="file" accept=".json,application/json"></label></p>
@@ -2236,14 +2237,16 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
  <p id="weeklyCoachStatus" aria-live="polite"></p>
 </dialog>
 <style>
- #weeklyReportDialog,#weeklyCoachDialog{width:min(92vw,54rem);max-height:88vh;box-sizing:border-box}
+ #weeklyReportDialog,#weeklyCoachDialog{width:min(96vw,40rem);max-height:92vh;box-sizing:border-box;padding:.8rem}
+ #weeklyInspect{border-top:2px solid #1F4E79;margin-top:1rem;padding-top:.6rem}
  #weeklyCoachDialog textarea{width:100%;box-sizing:border-box;vertical-align:top}
  .weekly-table{overflow:auto}
  .weekly-table th,.weekly-table td{min-width:4.2rem}
  #weeklyReportContent h3{margin-top:1.2rem}
 </style>
-<script src="weekly-reports.js?v=2"></script>
-<script src="weekly-queue.js?v=3"></script>
+<script src="weekly-view.js?v=1"></script>
+<script src="weekly-reports.js?v=3"></script>
+<script src="weekly-queue.js?v=4"></script>
 <script src="workstation-role.js?v=exams-2"></script>
 <dialog id="examSelfDialog" aria-labelledby="examSelfTitle">
  <form method="dialog"><button type="submit">關閉</button></form>

@@ -8,7 +8,7 @@ const BRIEF_ACTIONS = ['brief.read','brief.write'];
 const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borrow','equipment.return','equipment.editAsset','equipment.editLoan','equipment.removeAsset'];
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
-  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
@@ -613,7 +613,7 @@ function weeklyWriteRow_(sheet, row, values) {
 
 function weeklyCleanReport_(input) {
   const validDay = day => typeof day === 'string' && workstationValidDate_(day);
-  if (!input || input.schema !== 1 || !/^i[0-9]{1,20}$/.test(input.athleteId) ||
+  if (!input || ![1,2].includes(input.schema) || !/^i[0-9]{1,20}$/.test(input.athleteId) ||
       !validDay(input.weekStart) || !validDay(input.weekEnd) || !validDay(input.asOf) ||
       input.asOf < input.weekStart || input.asOf > input.weekEnd ||
       new Date(input.weekEnd + 'T00:00:00Z') - new Date(input.weekStart + 'T00:00:00Z') !== 518400000 ||
@@ -624,8 +624,31 @@ function weeklyCleanReport_(input) {
   const n = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
   const metrics = input.metrics || {};
   const recovery = input.recovery || {};
+  const cell = value => typeof value === 'string' ? value.slice(0, 12) : n(value);
+  const o = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const evaluation = o(input.evaluation), health = o(input.health), power = o(input.power);
+  const extras = o(input.extras), daily = o(input.recoveryDaily), exposure = o(input.sprintExposure);
+  const v2 = input.schema === 2 ? {
+    disciplineCode:t(input.disciplineCode,40), reportType:t(input.reportType,40),
+    target:t(input.target,120), classificationNote:t(input.classificationNote,200),
+    evaluation:{label:t(evaluation.label,40), systemFocus:t(evaluation.systemFocus,300),
+      loadChange:n(evaluation.loadChange), hoursRatio:n(evaluation.hoursRatio),
+      loadRatio:n(evaluation.loadRatio), sessionRatio:n(evaluation.sessionRatio)},
+    health:{ctl:n(health.ctl), atl:n(health.atl), tsb:n(health.tsb)},
+    power:{labels:(Array.isArray(power.labels) ? power.labels : []).slice(0,3).map(label => t(label,20)),
+      rows:(Array.isArray(power.rows) ? power.rows : []).slice(0,4).map(row => ({
+        weekEnd:t(row?.weekEnd,10), discipline:t(row?.discipline), load:cell(row?.load),
+        values:(Array.isArray(row?.values) ? row.values : []).slice(0,3).map(cell)}))},
+    sprintExposure:input.sprintExposure ? {candidateDays90:n(exposure.candidateDays90), strongDays95:n(exposure.strongDays95)} : null,
+    extras:Object.fromEntries(['rpe','highIntensityPlanned','highIntensityMatched','recoveryTooHard',
+      'extraSessions','decoupling','sprintFade'].map(key => [key,n(extras[key])]).concat([['dataStatus',t(extras.dataStatus,40)]])),
+    recoveryDaily:input.recoveryDaily ? {status:t(daily.status,20), pairedDays:n(daily.pairedDays), hrvMethod:t(daily.hrvMethod,10),
+      rows:(Array.isArray(daily.rows) ? daily.rows : []).slice(-42).filter(row => Array.isArray(row) && validDay(row[0]))
+        .map(row => [row[0], ...row.slice(1,7).map(n)])} : null,
+  } : {};
   return {
-    schema:1, athleteId:input.athleteId,
+    ...v2,
+    schema:input.schema, athleteId:input.athleteId,
     weekStart:input.weekStart, weekEnd:input.weekEnd, asOf:input.asOf,
     discipline:t(input.discipline), plan:t(input.plan),
     metrics:Object.fromEntries(['plannedSessions','matchedSessions','restrictedActivities','readableActivities',
@@ -664,7 +687,7 @@ function weeklyReports_(request, email, profile, props) {
   }
 
   if (profile.role !== 'coach') return {error:'forbidden'};
-  if (['weekly.preview','weekly.stage','weekly.approve'].includes(request.action))
+  if (['weekly.preview','weekly.inspect','weekly.stage','weekly.approve'].includes(request.action))
     return weeklyQueue_(request, props);
   const recipient = typeof request.recipient === 'string' ? request.recipient.trim().toLowerCase() : '';
   if (!weeklyEmail_(recipient)) return {error:'weekly_recipient'};
@@ -861,6 +884,14 @@ function weeklyQueue_(request, props) {
   const store = SpreadsheetApp.openById(bookId);
   const queue = store.getSheetByName(WEEKLY_QUEUE_TAB);
   if (!queue) return request.action === 'weekly.preview' ? {weeks:[], rows:[]} : {error:'weekly_stale'};
+  if (request.action === 'weekly.inspect') {
+    // 教練預覽：回傳與隊員看到相同的清理後內容（含已發布的下週重點）。
+    const entry = weeklyCandidates_(store, request.weekEnd, props).find(item => item.id === request.id && item.report);
+    if (!entry) return {error:'weekly_stale'};
+    const report = weeklyCleanReport_(entry.report);
+    report.coachNote = entry.status === '已發布' ? weeklyPublishedNote_(store, entry.email, entry.id, request.weekEnd) : '';
+    return {name:entry.name, status:entry.status, report};
+  }
   if (request.action === 'weekly.preview') {
     const weeks = [...new Set(weeklySheetRows_(queue).map(row => row[0]))].sort().reverse().slice(0,12);
     const weekEnd = weeks.includes(request.weekEnd) ? request.weekEnd : weeks[0];

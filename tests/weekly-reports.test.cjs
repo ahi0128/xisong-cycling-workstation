@@ -206,3 +206,38 @@ test('weekly exclusions cover pending drafts, known aliases and direct access', 
  assert.equal(publish(0,'a','i1','甲').error,'weekly_recipient');
  assert.equal(call(0,'weekly.approve',{weekEnd:ready.weekEnd,entries:[selectionFor(ready.rows.find(row=>row.id==='i1'))]}).error,'weekly_stale');
 });
+
+test('schema 2 drafts keep one-page sections and drop unknown fields', () => {
+ const {call,publish} = setup();
+ assert.equal(publish(0,'a','i1','甲',{schema:2,evaluation:{label:'達標',systemFocus:'維持課表執行。',loadChange:0.08},
+  health:{ctl:54,atl:59,tsb:-5},power:{labels:['1 分 W','5 分 W','20 分 W'],rows:[{weekEnd:'2026-11-29',discipline:'公路',load:500,values:[600,'缺值',300]}]},
+  recoveryDaily:{status:'未達共同警示',pairedDays:7,rows:[['2026-11-29',60,61,62,48,47.5,47],['bad',1,2,3,4,5,6]]},
+  extras:{rpe:6,secret:'x'},sprintExposure:null,somethingElse:'drop'}).published,true);
+ const report = call(1,'weekly.self').reports[0];
+ assert.equal(report.schema,2);
+ assert.equal(report.evaluation.systemFocus,'維持課表執行。');
+ assert.equal(report.power.rows[0].values[1],'缺值');
+ assert.equal(report.recoveryDaily.rows.length,1);
+ assert.equal(report.extras.rpe,6);
+ assert.equal(report.extras.secret,undefined);
+ assert.equal(report.somethingElse,undefined);
+ assert.equal(report.sprintExposure,null);
+});
+
+test('only the coach can inspect a queued report exactly as the student will see it', () => {
+ const {call,settings} = setup();
+ settings.WEEKLY_INGEST_SECRET = 'a'.repeat(64);
+ const draft = {...queueDraft('i1','甲'),schema:2,evaluation:{label:'達標',systemFocus:'維持課表執行。'}};
+ const payload = JSON.stringify([draft]);
+ const timestamp = Date.now();
+ const signature = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update(timestamp+'.'+payload).digest('hex');
+ assert.equal(call(9,'weekly.ingest',{payload,timestamp,signature}).published,1);
+ assert.equal(call(1,'weekly.inspect',{weekEnd:'2026-11-29',id:'i1'}).error,'forbidden');
+ assert.equal(call(3,'weekly.inspect',{weekEnd:'2026-11-29',id:'i1'}).error,'forbidden');
+ const view = call(0,'weekly.inspect',{weekEnd:'2026-11-29',id:'i1'});
+ assert.equal(view.name,'甲');
+ assert.equal(view.report.evaluation.systemFocus,'維持課表執行。');
+ assert.equal(view.report.displayName,undefined);
+ assert.equal(JSON.stringify(view.report),JSON.stringify(call(1,'weekly.self').reports[0]));
+ assert.equal(call(0,'weekly.inspect',{weekEnd:'2026-11-29',id:'i9'}).error,'weekly_stale');
+});

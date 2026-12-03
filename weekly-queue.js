@@ -27,6 +27,8 @@
   input.value = file.value = '';
   selection = [];
   approve.hidden = get('weeklyQueueWeekLabel').hidden = true;
+  get('weeklyInspect').hidden = true;
+  get('weeklyInspect').replaceChildren();
  }
  function draw(result) {
   week.replaceChildren();
@@ -58,6 +60,13 @@
    const who = line.insertCell();
    const detail = line.insertCell();
    who.append(element('strong',row.name),element('div',row.email || '—'));
+   if (row.id) {
+    const view = element('button','查看');
+    view.type = 'button';
+    view.setAttribute('aria-label','查看 ' + row.name + ' 的週報');
+    view.onclick = () => inspect(row);
+    who.append(view);
+   }
    if (row.status !== 'ready' && row.status !== '已發布') {
     detail.textContent = row.status + '｜需處理後才會發布';
     continue;
@@ -83,6 +92,24 @@
   const done = result.rows.filter(row => row.status === '已發布').length;
   const pending = result.rows.filter(row => row.status !== 'ready' && row.status !== '已發布').length;
   status.textContent = result.weekEnd + '｜已發布 ' + done + ' 人｜待發布 ' + (selection.length - done) + ' 人｜需處理 ' + pending + ' 人';
+ }
+ async function inspect(row) {
+  const target = get('weeklyInspect');
+  target.hidden = false;
+  target.replaceChildren(element('p','正在讀取 ' + row.name + ' 的週報…'));
+  target.scrollIntoView({block:'start'});
+  try {
+   const result = await request('weekly.inspect',{weekEnd:week.value,id:row.id});
+   const back = element('button','← 回到名單');
+   back.type = 'button';
+   back.onclick = () => { target.hidden = true; target.replaceChildren(); list.scrollIntoView({block:'start'}); };
+   const body = document.createElement('div');
+   target.replaceChildren(back, body);
+   window.weeklyReportView.render(body, result.report, {name:result.name, coachView:true});
+   target.scrollIntoView({block:'start'});
+  } catch (error) {
+   target.replaceChildren(element('p',error.message));
+  }
  }
  async function load(weekEnd, message) {
   const current = ++revision;
