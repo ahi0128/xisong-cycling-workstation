@@ -613,7 +613,7 @@ equipmentEditForm.onsubmit=async event=>{
   try{
    const selectedCategory=$('equipmentCategory').value;
    await refreshEquipment(edit.action==='equipment.editAsset'&&selectedCategory?formData.category:undefined);
-   feedback('已儲存修改。','equipmentStatus','success')}
+   feedback(result.code&&result.code!==edit.code?'已儲存修改，類別變更後編號改為 '+result.code+'。':'已儲存修改。','equipmentStatus','success')}
   catch{feedback('修改已儲存，請重新整理器材清單。','equipmentStatus','error')}
  }catch(error){feedback(error.message,'equipmentEditStatus','error')}
  finally{

@@ -194,6 +194,18 @@ const EQUIPMENT_PREFIXES = Object.freeze({
 });
 const BRIEF_KINDS = ['待辦事項','請假登記','訓練提醒','其他交接'];
 
+// 器材編號統一為「類別代碼-三位流水號」（例：WHL-001）。只計算符合此格式的既有編號，含已移除器材，避免重號。
+function equipmentNextCode_(assets, prefix) {
+  const pattern = new RegExp('^'+prefix+'-(\\d+)$');
+  let last = 0;
+  for (const [id] of assets) {
+    const suffix = Number(String(id).normalize('NFKC').trim().toUpperCase().match(pattern)?.[1]);
+    if (Number.isSafeInteger(suffix)) last = Math.max(last,suffix);
+  }
+  if (!Number.isSafeInteger(last+1) || last+1 > 999) throw new Error('Equipment limit');
+  return prefix+'-'+String(last+1).padStart(3,'0');
+}
+
 function workstationFeature_(request, profile, props) {
   const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
   const today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
@@ -233,15 +245,7 @@ function workstationFeature_(request, profile, props) {
       const category = request.category;
       if (!Object.prototype.hasOwnProperty.call(EQUIPMENT_PREFIXES,category)) throw new Error('Invalid category');
       const prefix = EQUIPMENT_PREFIXES[category];
-      let last = 0;
-      for (const [id,,group] of assets) {
-        const code = String(id).normalize('NFKC').trim().toUpperCase();
-        if (group !== category && !code.startsWith(prefix+'-')) continue;
-        const suffix = Number(code.match(/-(\d+)$/)?.[1]);
-        if (Number.isSafeInteger(suffix)) last = Math.max(last,suffix);
-      }
-      if (!Number.isSafeInteger(last+1)) throw new Error('Equipment limit');
-      const code = prefix+'-'+String(last+1).padStart(3,'0');
+      const code = equipmentNextCode_(assets, prefix);
       workstationAppend_(stock,[code,workstationText_(request.name,180),category,qty,
         workstationText_(request.location,180,true),'']);
       return {saved:1,code};
@@ -273,10 +277,18 @@ function workstationFeature_(request, profile, props) {
       if (!Object.prototype.hasOwnProperty.call(EQUIPMENT_PREFIXES,request.category)) throw new Error('Invalid category');
       const open = records.filter(row=>row[0] && row[5]===request.code).reduce((sum,row)=>sum+outstanding(row),0);
       if (!(qty>=open)) return {error:'equipment_quantity'};
-      const fields = [workstationText_(request.name,180),request.category,qty,
-        workstationText_(request.location,180,true),workstationText_(request.note,400,true)];
-      stock.getRange(index+2,2,1,5).setValues([fields.map(workstationLiteral_)]);
-      return {saved:1};
+      let note = workstationText_(request.note,400,true);
+      let code = asset[0];
+      if (request.category !== asset[2]) {
+        // 改類別時一併改成新類別的編號，借用紀錄跟著更新，舊編號記在備註。
+        code = equipmentNextCode_(assets, EQUIPMENT_PREFIXES[request.category]);
+        note = workstationText_(['原編號 '+asset[0], note].filter(Boolean).join('；'),400,true);
+        records.forEach((row,i) => { if (row[0] && row[5] === asset[0]) loans.getRange(i+2,6).setValue(workstationLiteral_(code)); });
+      }
+      const fields = [code,workstationText_(request.name,180),request.category,qty,
+        workstationText_(request.location,180,true),note];
+      stock.getRange(index+2,1,1,6).setValues([fields.map(workstationLiteral_)]);
+      return {saved:1,code};
     }
     if (request.action === 'equipment.editLoan') {
       const matches = records.flatMap((row,index)=>row[0] && row[0]===request.id ? [index] : []);
