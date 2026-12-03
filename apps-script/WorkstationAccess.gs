@@ -836,9 +836,9 @@ function weeklyQueue_(request, props) {
 }
 
 const EXAM_GROUPS = {
-  '短距離':'許祐宸 黃禎宏 徐睿呈',
+  '短距離':'許祐宸 黃禎宏 徐睿呈 陳鈞鴻',
   '中長距離':'劉昊哲 吳昊謙 李亞郡 楊立宇 郭祐誠 陳郁凱 林志翰 楊崇丕',
-  '公路':'林羿州 莊承恩 林柏鈞 莊麒鋒 陳俞安 顏佑丞 吳秉豪 董青叡'
+  '公路':'林羿州 莊承恩 林柏鈞 莊麒鋒 陳俞安 顏佑丞 吳秉豪 董青叡 鍾承勳'
 };
 const EXAM_COLUMNS = ['測驗日期','項目','評分起日','評分迄日','滿分時間（百分秒）','扣1分間距（百分秒）','姓名','組別','狀態','原始時間（百分秒）','術科分數','差勤扣分','扣分後成績','備註','扣分明細','場次狀態','版本','更新時間'];
 function workstationExam_(request, props) {
@@ -858,7 +858,7 @@ function workstationExam_(request, props) {
     const roster = workstationSheet_(book,'隊費固定名單',['姓名','年級']).getDataRange().getDisplayValues().slice(1);
     const names = new Set(roster.map(row=>row[0].trim()).filter(Boolean));
     const groups = Object.entries(EXAM_GROUPS).flatMap(([group,list])=>list.split(' ').map(name=>({name,group})));
-    const other = [...names].filter(name=>!groups.some(person=>person.name===name) && !['陳鈞鴻','鍾承勳'].includes(name));
+    const other = [...names].filter(name=>!groups.some(person=>person.name===name));
     const missing = groups.filter(person=>!names.has(person.name)).map(person=>person.name);
     const eligible = stored.length ? stored.map(({row})=>({
       name:row[6],group:row[7],status:row[8],time:row[9]||null,note:row[13]||''
