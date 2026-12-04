@@ -14,7 +14,7 @@ const WORKSTATION_ACCESS = Object.freeze({
   secretary: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
   deputy: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
-  treasurer: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
+  treasurer: [WEEKLY_SELF, 'exam.self', 'dues.read', 'brief.read', ...LEAVE_SELF],
   manager: [WEEKLY_SELF, 'exam.self', ...EQUIPMENT_ACTIONS, 'brief.read', ...LEAVE_SELF]
 });
 const WORKSTATION_SESSIONS = ['晨操', '下午訓練', '週六團練', '其他'];
@@ -669,7 +669,7 @@ function weeklyCleanReport_(input) {
     sprintExposure:input.sprintExposure ? {candidateDays90:n(exposure.candidateDays90), strongDays95:n(exposure.strongDays95)} : null,
     extras:Object.fromEntries(['rpe','highIntensityPlanned','highIntensityMatched','recoveryTooHard',
       'extraSessions','decoupling','sprintFade'].map(key => [key,n(extras[key])]).concat([['dataStatus',t(extras.dataStatus,40)]])),
-    recoveryDaily:input.recoveryDaily ? {status:t(daily.status,20), pairedDays:n(daily.pairedDays), hrvMethod:t(daily.hrvMethod,10),
+    recoveryDaily:input.recoveryDaily ? {status:t(daily.status,20), pairedDays:n(daily.pairedDays), hrvMethod:t(daily.hrvMethod,10), excluded:n(daily.excluded),
       rows:(Array.isArray(daily.rows) ? daily.rows : []).slice(-42).filter(row => Array.isArray(row) && validDay(row[0]))
         .map(row => [row[0], ...row.slice(1,7).map(n)])} : null,
   } : {};

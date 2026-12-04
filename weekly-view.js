@@ -298,6 +298,7 @@
     ? '恢復需留意：HRV 偏低、同時靜息心率偏高，而且連續出現。請早點睡，若感覺不適告訴教練。'
     : daily.status === '資料不足' ? '資料不足：這週量測天數太少，無法判斷恢復趨勢。每天早上記得量。' : '恢復狀態正常：沒有出現需要留意的組合。',
     daily.status === '恢復需留意' ? 'bad' : daily.status === '資料不足' ? 'warn' : 'good');
+   if (daily?.excluded > 0) note(box, '本週有 ' + daily.excluded + ' 筆 HRV／靜息心率和你平常差太多（多半是量測錯誤），已略過不列入判斷。請確認手錶佩戴或量測方式；如果身體真的不舒服，告訴教練。', 'warn');
    const rows = daily?.rows || [];
    if (rows.length) {
     const labels = rows.map(row => md(row[0]));

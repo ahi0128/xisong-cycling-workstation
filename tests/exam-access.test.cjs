@@ -106,3 +106,10 @@ test('coach sessions use the grouping sheet and students see only their own conf
  assert.equal(call(3,'exam.self').error,'exam_identity');
  assert.equal(call(9,'exam.self').error,'sign_in_required');
 });
+
+test('treasurer can read dues; members and other officers cannot', () => {
+ const {context} = setup();
+ const access = vm.runInContext('WORKSTATION_ACCESS', context);
+ assert.ok(access.treasurer.includes('dues.read'));
+ for (const role of ['member','athlete','captain','deputy','secretary','manager']) assert.equal(access[role].includes('dues.read'), false, role);
+});

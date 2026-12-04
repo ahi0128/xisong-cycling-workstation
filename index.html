@@ -27,7 +27,9 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 .attendance-student select{max-width:61%;min-width:0}
 @media(max-width:760px){.attendance-grid{grid-template-columns:1fr}.attendance-student select{max-width:70%}}
 #briefDialog{width:min(900px,calc(100% - 2rem));max-height:85vh;border:1px solid #9aacc6;border-radius:12px;padding:1rem;color:#182c49}
-#briefDialog::backdrop{background:#12234299}.brief-head{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+#briefDialog::backdrop{background:#12234299}
+#briefDialog.brief-inline{position:fixed;inset:auto 1rem 1rem auto;margin:0;width:min(420px,calc(100% - 2rem));max-height:55vh;overflow:auto;z-index:20;box-shadow:0 10px 30px #12234244}
+#dues.readonly form,#dues.readonly button,#dues.readonly details{display:none!important}.brief-head{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
 #briefGroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:.6rem;margin:1rem 0}
 .brief-group{border:1px solid #cad7ea;border-radius:8px;padding:.6rem;min-width:0}
 .brief-group h3{margin:.2rem 0}.brief-note{border-top:1px solid #dce4ef;padding:.5rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -1784,8 +1786,10 @@ async function runBrief(action){
  catch(error){feedback(error.message,'briefStatus','error')}
  finally{briefBusy=false;submit.disabled=false}
 }
-function openBrief(){
+function openBrief(event){
  if(briefBusy)return;
+ // 登入時自動顯示的交接改為不擋畫面的側邊面板；按「今日交接」按鈕時才用全畫面視窗。
+ const inline=event===true;
  briefDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date());
  $('briefDate').textContent=briefDate;
  showBriefDuty(null,'載入中…');
@@ -1793,7 +1797,7 @@ function openBrief(){
  $('briefDutyEdit').hidden=!(role?.active()?role.isCoach()&&role.can('brief.write'):Boolean(sheetsToken));
  $('briefGroups').textContent='正在載入交接留言…';
  $('briefStatus').hidden=true;
- if(!briefDialog.open)briefDialog.showModal();
+ if(!briefDialog.open){briefDialog.classList.toggle('brief-inline',inline);inline?briefDialog.show():briefDialog.showModal()}
  void openBriefLeave();
  return runBrief(async()=>{try{renderBrief(await readBrief())}catch(error){showBriefDuty(null,'無法載入');throw error}});
 }
@@ -2251,10 +2255,10 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
  <div id="alertsList"></div>
 </dialog>
 <script src="athlete-alerts.js?v=1"></script>
-<script src="weekly-view.js?v=2"></script>
+<script src="weekly-view.js?v=3"></script>
 <script src="weekly-reports.js?v=3"></script>
 <script src="weekly-queue.js?v=5"></script>
-<script src="workstation-role.js?v=exams-2"></script>
+<script src="workstation-role.js?v=exams-3"></script>
 <dialog id="examSelfDialog" aria-labelledby="examSelfTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
  <h2 id="examSelfTitle">我的術科成績</h2>

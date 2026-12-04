@@ -97,8 +97,10 @@
   allowedActions=profile.actions;
   document.dispatchEvent(new Event('workstation-role-changed'));
   control.hidden=true;
-  const views = ['attendance','equipment'].filter(view=>profile.actions.includes(view+'.read'));
+  const views = ['attendance','equipment','dues'].filter(view=>profile.actions.includes(view+'.read'));
   const isCoach = profile.level === 3;
+  // 總務等非教練角色只能檢視隊費繳納，隱藏修改按鈕（實際寫入仍需教練的帳簿權限）。
+  $('dues').classList.toggle('readonly', !isCoach);
   coachRole=isCoach;
   $('openFinanceReview').hidden=!(isCoach||profile.role==='treasurer');
   for(const button of document.querySelectorAll('#workstationNav [data-view]')) {
@@ -122,7 +124,7 @@
     author.value=profile.name||roles[profile.role];
     author.readOnly=true;
    }
-   await openBrief();
+   await openBrief(true);
   }
  }
  const restoreQuery = location.search;
