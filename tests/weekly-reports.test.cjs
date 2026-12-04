@@ -290,3 +290,24 @@ test('external athletes (e.g. university) see only their own weekly report, boun
  assert.equal(row.status,'已發布');
  assert.equal(call(0,'weekly.preview').rows.some(item => item.id === 'i51'),false);
 });
+
+test('a later run for the same week updates the published report and keeps the coach note', () => {
+ const {call,settings} = setup();
+ settings.WEEKLY_INGEST_SECRET = 'a'.repeat(64);
+ const send = drafts => {
+  const payload = JSON.stringify(drafts);
+  const timestamp = Date.now();
+  const signature = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update(timestamp+'.'+payload).digest('hex');
+  return call(9,'weekly.ingest',{payload,timestamp,signature});
+ };
+ const midweek = {...queueDraft('i1','甲'),asOf:'2026-11-27'};
+ assert.equal(send([midweek]).published,1);
+ const entry = selectionFor(call(0,'weekly.preview').rows.find(row => row.id === 'i1'),'照計畫執行');
+ call(0,'weekly.approve',{weekEnd:'2026-11-29',entries:[entry]});
+ assert.equal(send([{...queueDraft('i1','甲'),asOf:'2026-11-29'}]).published,1);
+ const reports = call(1,'weekly.self').reports;
+ assert.equal(reports.length,1);
+ assert.equal(reports[0].asOf,'2026-11-29');
+ assert.equal(reports[0].coachNote,'照計畫執行');
+ assert.equal(send([{...queueDraft('i1','甲'),asOf:'2026-11-29'}]).published,0);
+});

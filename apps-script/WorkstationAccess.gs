@@ -785,7 +785,14 @@ function weeklyAutoPublish_(weekEnd, props) {
   if (!bookId) return 0;
   return workstationLocked_(() => {
     const store = SpreadsheetApp.openById(bookId);
-    const ready = weeklyCandidates_(store, weekEnd, props).filter(item => item.status === 'ready');
+    // 同一週重跑時（例如週中先同步、週日再同步），資料較新的已發布週報也一併更新；下週重點保留。
+    const published = weeklySheetRows_(workstationSheet_(store,'已發週報',WEEKLY_REPORTS));
+    const publishedAsOf = item => {
+      const row = published.find(r => r[0] === item.email && r[1] === item.id && r[2] === weekEnd);
+      try { return row ? String(JSON.parse(row[3]).asOf || '') : ''; } catch (_) { return ''; }
+    };
+    const ready = weeklyCandidates_(store, weekEnd, props).filter(item => item.status === 'ready' ||
+      (item.status === '已發布' && String(item.report?.asOf || '') > publishedAsOf(item)));
     return weeklyPublishSelections_(store, weekEnd, ready.map(item => ({...item, note:null})));
   });
 }
