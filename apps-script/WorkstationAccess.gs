@@ -9,8 +9,8 @@ const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borr
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
   athlete: [WEEKLY_SELF],
-  coach: [WEEKLY_SELF, 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  assistant: [WEEKLY_SELF, 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  coach: [WEEKLY_SELF, 'alerts.read', 'alerts.resolve', 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  assistant: [WEEKLY_SELF, 'alerts.read', 'alerts.resolve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
   deputy: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
@@ -27,6 +27,7 @@ function doPost(event) {
     const request = JSON.parse(body);
     const props = PropertiesService.getScriptProperties();
     if (request.action === 'weekly.ingest') return workstationJson_(weeklyIngest_(request, props));
+    if (request.action === 'alerts.ingest') return workstationJson_(alertsIngest_(request, props));
     if (body.length > 32000 && request.action !== 'weekly.stage') return workstationJson_({error:'invalid_request'});
     const cache = CacheService.getScriptCache();
     if (request.action === 'login') {
@@ -70,6 +71,8 @@ function doPost(event) {
       return workstationJson_({values, opening});
     }
     if (request.action === 'exam.self') return workstationJson_(workstationExamSelf_(profile, props));
+    if (request.action === 'alerts.read' || request.action === 'alerts.resolve')
+      return workstationJson_(alertsCoach_(request, props, email));
     if (request.action.startsWith('exam.')) return workstationJson_(workstationExam_(request, props));
     if (request.action === 'report.publish') return workstationJson_(requestWorkstationReport_(request.month, props));
     if (!request.action.startsWith('attendance.')) return workstationJson_(workstationFeature_(request, profile, props));
@@ -762,17 +765,23 @@ const WEEKLY_QUEUE_HEADERS = ['週結束','Intervals 選手 ID','草稿','版本
 const WEEKLY_QUEUE_TAB = '待確認週報';
 const WEEKLY_INGEST_SECRET = 'WEEKLY_INGEST_SECRET';
 
-function weeklyIngest_(request, props) {
+// 訓練系統送來的資料以 HMAC 簽章驗證；scope 讓週報與每日警訊的簽章不能互相冒用。
+function workstationSigned_(request, props, scope) {
   const secret = props.getProperty(WEEKLY_INGEST_SECRET);
   const {timestamp, payload, signature} = request;
   if (!secret || !Number.isSafeInteger(timestamp) || Math.abs(Date.now() - timestamp) > 600000 ||
       typeof payload !== 'string' || typeof signature !== 'string' || !/^[a-f0-9]{64}$/.test(signature))
-    return {error:'forbidden'};
-  const expected = Utilities.computeHmacSha256Signature(timestamp + '.' + payload, secret, Utilities.Charset.UTF_8)
+    return false;
+  const expected = Utilities.computeHmacSha256Signature(scope + timestamp + '.' + payload, secret, Utilities.Charset.UTF_8)
     .map(byte => (byte & 255).toString(16).padStart(2,'0')).join('');
   let difference = 0;
   for (let i = 0; i < expected.length; i++) difference |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
-  if (difference !== 0) return {error:'forbidden'};
+  return difference === 0;
+}
+
+function weeklyIngest_(request, props) {
+  if (!workstationSigned_(request, props, '')) return {error:'forbidden'};
+  const payload = request.payload;
   const staged = weeklyStage_(JSON.parse(payload), props);
   if (staged.error || !staged.staged) return {...staged, published:0};
   return {...staged, published:weeklyAutoPublish_(staged.weekEnd, props)};
@@ -1096,4 +1105,78 @@ function workstationExamSelf_(profile, props) {
     }))
     .sort((a,b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
   return {results};
+}
+
+// ---- 每日警訊（教練、助理教練） ----
+// 訓練系統每天早上檢查選手的恢復與疲勞指標，只有需要立即留意的狀況才送來；存在私人週報試算表。
+const ALERT_SHEET = '每日警訊';
+const ALERT_HEADERS = ['日期','選手ID','姓名','等級','原因','處理狀態','處理者','處理時間'];
+const ALERT_KEEP_DAYS = 30;
+
+function alertsIngest_(request, props) {
+  if (!workstationSigned_(request, props, 'alerts.')) return {error:'forbidden'};
+  let batch;
+  try { batch = JSON.parse(request.payload); } catch (_) { return {error:'alerts_invalid'}; }
+  const validDay = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (!batch || !validDay(batch.date) || !Array.isArray(batch.alerts) || batch.alerts.length > 300) return {error:'alerts_invalid'};
+  const alerts = batch.alerts.filter(item => item && /^i[0-9]{1,20}$/.test(item.athleteId) &&
+    ['high','medium'].includes(item.level) && typeof item.reason === 'string')
+    .map(item => [batch.date, item.athleteId, String(item.name || '').slice(0,40), item.level, item.reason.slice(0,120), '未處理', '', '']);
+  return workstationLocked_(() => {
+    const bookId = props.getProperty(WEEKLY_REPORT_STORE);
+    const store = bookId ? SpreadsheetApp.openById(bookId) : weeklyStore_(props);
+    if (!store.getSheetByName(ALERT_SHEET))
+      store.insertSheet(ALERT_SHEET).getRange(1, 1, 1, ALERT_HEADERS.length).setValues([ALERT_HEADERS]);
+    const sheet = workstationSheet_(store, ALERT_SHEET, ALERT_HEADERS);
+    const names = alertNames_(store, props);
+    const cutoff = Utilities.formatDate(new Date(Date.now() - ALERT_KEEP_DAYS * 86400000), 'Asia/Taipei', 'yyyy-MM-dd');
+    const old = weeklySheetRows_(sheet).filter(row => row[0]);
+    // 同一天重跑時保留已處理的紀錄，其餘以最新檢查結果取代。
+    const handled = old.filter(row => row[0] === batch.date && row[5] === '已處理');
+    const kept = old.filter(row => row[0] !== batch.date && row[0] >= cutoff);
+    const fresh = alerts.map(row => {
+      const done = handled.find(item => item[1] === row[1] && item[4] === row[4]);
+      row[2] = names[row[1]] || row[2];
+      return done ? done : row;
+    });
+    const rows = [...kept, ...fresh].sort((a,b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    const blank = ALERT_HEADERS.map(() => '');
+    const total = Math.max(rows.length, old.length);
+    for (let i = 0; i < total; i++) weeklyWriteRow_(sheet, i + 2, i < rows.length ? rows[i].map(String) : blank);
+    return {date:batch.date, alerts:fresh.length};
+  });
+}
+
+function alertNames_(store, props) {
+  const names = {};
+  for (const person of weeklyDirectory_(props)) if (person.athleteId) names[person.athleteId] = person.name;
+  const bindings = store.getSheetByName('帳號綁定');
+  if (bindings) for (const row of weeklySheetRows_(bindings)) if (row[1] && row[3] && !names[row[1]]) names[row[1]] = row[3];
+  return names;
+}
+
+function alertsCoach_(request, props, email) {
+  const bookId = props.getProperty(WEEKLY_REPORT_STORE);
+  if (!bookId) return {alerts:[]};
+  const store = SpreadsheetApp.openById(bookId);
+  const sheet = store.getSheetByName(ALERT_SHEET);
+  if (!sheet) return {alerts:[]};
+  if (request.action === 'alerts.resolve') {
+    const done = request.done !== false;
+    return workstationLocked_(() => {
+      const rows = weeklySheetRows_(sheet);
+      const index = rows.findIndex(row => row[0] === request.date && row[1] === request.athleteId && row[4] === request.reason);
+      if (index < 0) return {error:'alerts_stale'};
+      const row = rows[index].slice(0, 5).concat([done ? '已處理' : '未處理', done ? email : '',
+        done ? Utilities.formatDate(new Date(), 'Asia/Taipei', "yyyy-MM-dd'T'HH:mm") : '']);
+      weeklyWriteRow_(sheet, index + 2, row);
+      return {saved:1};
+    });
+  }
+  const since = Utilities.formatDate(new Date(Date.now() - 7 * 86400000), 'Asia/Taipei', 'yyyy-MM-dd');
+  const alerts = weeklySheetRows_(sheet).filter(row => row[0] && row[0] >= since)
+    .map(row => ({date:row[0], athleteId:row[1], name:row[2], level:row[3], reason:row[4], status:row[5], by:row[6], at:row[7]}))
+    .sort((a,b) => (a.status === '已處理') - (b.status === '已處理') || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) ||
+      (a.level === 'high' ? 0 : 1) - (b.level === 'high' ? 0 : 1));
+  return {alerts, latest:alerts.reduce((max, item) => item.date > max ? item.date : max, '')};
 }

@@ -42,6 +42,10 @@ function setup() {
  const context = vm.createContext({
   Utilities:{
    getUuid:randomUUID, Charset:{UTF_8:'UTF-8'},
+   formatDate:(date, zone, pattern) => {
+    const local = new Date(date.getTime() + 8 * 3600000).toISOString();
+    return pattern === 'yyyy-MM-dd' ? local.slice(0,10) : local.slice(0,16);
+   },
    computeHmacSha256Signature:(message,secret) => [...createHmac('sha256',secret).update(message).digest()]
   },
   PropertiesService:{getScriptProperties:() => ({getProperty:key=>settings[key],setProperty:(key,value)=>{settings[key]=value;}})},
@@ -310,4 +314,32 @@ test('a later run for the same week updates the published report and keeps the c
  assert.equal(reports[0].asOf,'2026-11-29');
  assert.equal(reports[0].coachNote,'照計畫執行');
  assert.equal(send([{...queueDraft('i1','甲'),asOf:'2026-11-29'}]).published,0);
+});
+
+test('daily alerts: signed ingest, coach-only reading, resolve survives a same-day rerun', () => {
+ const {call,settings} = setup();
+ settings.WEEKLY_INGEST_SECRET = 'a'.repeat(64);
+ const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0,10);
+ const send = (alerts, scope = 'alerts.') => {
+  const payload = JSON.stringify({date:today, alerts});
+  const timestamp = Date.now();
+  const signature = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update(scope+timestamp+'.'+payload).digest('hex');
+  return call(9,'alerts.ingest',{payload,timestamp,signature});
+ };
+ const alerts = [{athleteId:'i1',name:'西松 甲',level:'high',reason:'HRV 偏低且靜息心率偏高（連續出現）'},
+  {athleteId:'i2',name:'乙',level:'medium',reason:'今日 HRV 偏低且靜息心率偏高'},
+  {athleteId:'bad',name:'x',level:'high',reason:'drop'},{athleteId:'i3',name:'y',level:'low',reason:'drop'}];
+ assert.equal(send(alerts,'').error,'forbidden');
+ assert.equal(send(alerts).alerts,2);
+ for (const who of [1,2]) assert.equal(call(who,'alerts.read').error,'forbidden');
+ let list = call(0,'alerts.read').alerts;
+ assert.equal(list.length,2);
+ assert.equal(list[0].level,'high');
+ assert.equal(call(3,'alerts.read').alerts.length,2);
+ assert.equal(call(0,'alerts.resolve',{date:today,athleteId:'i1',reason:alerts[0].reason}).saved,1);
+ assert.equal(send(alerts.slice(0,2)).alerts,2);
+ list = call(0,'alerts.read').alerts;
+ assert.equal(list.find(item => item.athleteId === 'i1').status,'已處理');
+ assert.equal(list[0].status,'未處理');
+ assert.equal(call(0,'alerts.resolve',{date:today,athleteId:'i9',reason:'x'}).error,'alerts_stale');
 });

@@ -27,7 +27,7 @@
     cloudLedger=undefined;
     render();
     document.dispatchEvent(new Event('workstation-role-changed'));
-    for(const id of ['attendance','equipment','ledger','dues','contacts','openBrief','openExamSelf','openFinanceReview','loadCloud']) $(id).hidden=true;
+    for(const id of ['attendance','equipment','ledger','dues','contacts','openBrief','openExamSelf','openAlerts','openFinanceReview','loadCloud']) $(id).hidden=true;
     for(const button of document.querySelectorAll('#workstationNav [data-view]'))button.hidden=!publicViews.includes(button.dataset.view);
     $('racePublishSettings').hidden=true;
     if($('briefDialog').open) $('briefDialog').close();
@@ -54,6 +54,8 @@
     exam_pending:'評分期間仍有請假待審，請先處理並更新差勤。',
     exam_groups_missing:'尚未建立「術科分組」工作表，請教練先在 Apps Script 執行 setupExamGroupsSheet。',
     exam_groups_invalid:'「術科分組」有重複姓名或無效組別，請核對工作表。',
+    alerts_stale:'這則警訊已更新，請重新開啟清單。',
+    alerts_invalid:'警訊資料格式不正確。',
     exam_identity:'帳號尚未對應隊員姓名，請聯繫教練。',
     busy:'資料正在儲存，請稍後重試。'
    }[result.error]||'無法完成這項操作，請重新核對資料。');

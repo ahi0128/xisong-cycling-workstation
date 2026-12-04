@@ -56,7 +56,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <p id="financeReviewStatus" role="status"></p>
 <div id="financeItems"></div>
 </section>
-<nav id="workstationNav" aria-label="工作站功能"><button data-view="ledger" hidden aria-pressed="true">收支帳本</button> <button data-view="dues" hidden aria-pressed="false">隊費繳納</button> <button data-view="contacts" hidden aria-pressed="false">通訊錄</button> <button data-view="exams" hidden aria-pressed="false">術科成績</button> <button data-view="attendance" hidden aria-pressed="false">差勤</button> <button data-view="equipment" hidden aria-pressed="false">器材借用</button> <button data-view="team" aria-pressed="false">車隊參賽</button> <button data-view="domestic" aria-pressed="false">國內賽事</button> <button data-view="international" aria-pressed="false">國際賽事</button> <a href="https://ahi0128.github.io/xisong-cycling-parent/#monthly-reports">家長月報</a> <button id="openBrief" type="button" hidden>今日交接</button> <button id="openWeeklyReport" type="button" hidden>我的週報</button> <button id="openExamSelf" type="button" hidden>我的術科成績</button> <button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></nav>
+<nav id="workstationNav" aria-label="工作站功能"><button data-view="ledger" hidden aria-pressed="true">收支帳本</button> <button data-view="dues" hidden aria-pressed="false">隊費繳納</button> <button data-view="contacts" hidden aria-pressed="false">通訊錄</button> <button data-view="exams" hidden aria-pressed="false">術科成績</button> <button data-view="attendance" hidden aria-pressed="false">差勤</button> <button data-view="equipment" hidden aria-pressed="false">器材借用</button> <button data-view="team" aria-pressed="false">車隊參賽</button> <button data-view="domestic" aria-pressed="false">國內賽事</button> <button data-view="international" aria-pressed="false">國際賽事</button> <a href="https://ahi0128.github.io/xisong-cycling-parent/#monthly-reports">家長月報</a> <button id="openBrief" type="button" hidden>今日交接</button> <button id="openWeeklyReport" type="button" hidden>我的週報</button> <button id="openExamSelf" type="button" hidden>我的術科成績</button> <button id="openAlerts" type="button" hidden>選手警訊</button> <button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></nav>
 <div id="ledger" hidden>
 <section>
 <h2>選擇日期</h2><label>年份<input id="year" type="number" min="1900" max="9999" required></label><label>月份<select id="month"></select></label>
@@ -2244,6 +2244,13 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
  .weekly-table th,.weekly-table td{min-width:4.2rem}
  #weeklyReportContent h3{margin-top:1.2rem}
 </style>
+<dialog id="alertsDialog" aria-labelledby="alertsTitle" style="width:min(96vw,40rem);max-height:92vh;box-sizing:border-box;padding:.8rem">
+ <form method="dialog"><button type="submit">關閉</button></form>
+ <h2 id="alertsTitle">選手警訊</h2>
+ <p id="alertsStatus" aria-live="polite"></p>
+ <div id="alertsList"></div>
+</dialog>
+<script src="athlete-alerts.js?v=1"></script>
 <script src="weekly-view.js?v=2"></script>
 <script src="weekly-reports.js?v=3"></script>
 <script src="weekly-queue.js?v=5"></script>
