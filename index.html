@@ -212,6 +212,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 </style>
 <section id="equipment" hidden>
 <h2>器材借用</h2>
+<p>登記後可在器材庫存或借用紀錄旁按「上傳照片」，填寫照片日期、品相及數量；系統會自動命名並保存至雲端硬碟。</p>
 <details><summary>新增器材</summary>
 <p id="equipmentLoginRequired" hidden>請用上方「使用 Google 帳號登入工作站」登記器材、借出或歸還。</p><form id="assetForm" hidden>
 <p>依類別自動編號。你可以在儲存前調整類別。</p>
@@ -571,12 +572,12 @@ function openEquipmentEdit(action, record) {
  const asset=action==='equipment.editAsset';
  const fields=asset
   ? [['name','品名',record.name,180],['category','類別',record.category],
-   ['quantity','總數量',record.total,'number'],['location','存放位置',record.location,180],['note','備註',record.note,400]]
+   ['quantity','總數量',record.total,'number'],['location','存放位置',record.location,180],['note','備註',window.equipmentPhotos.text(record.note),400]]
   : [['borrower','借用人',record.borrower,120],['due','預計歸還日',record.due,'date'],
-   ['quantity','借出數量',record.qty,'number'],['note','備註',record.note,400]];
+   ['quantity','借出數量',record.qty,'number'],['note','備註',window.equipmentPhotos.text(record.note),400]];
  const original=asset ? [record.name,record.category,Number(record.total),record.location||'',record.note||'']
   : [record.borrower,record.due||'',record.qty,record.received,record.note||''];
- equipmentEdit={action,code:record.code,id:record.id,original};
+ equipmentEdit={action,code:record.code,id:record.id,original,photo:window.equipmentPhotos.url(record.note)};
  $('equipmentEditTitle').textContent=(asset?'編輯器材':'編輯借用')+' ｜ '+(record.code||record.item||'');
  $('equipmentEditStatus').hidden=true;
  $('equipmentEditFields').replaceChildren(...fields.map(([key,title,value,type])=>{
@@ -608,7 +609,8 @@ equipmentEditForm.onsubmit=async event=>{
  equipmentBusy=true;
  for(const control of equipmentEditForm.querySelectorAll('input,select,button'))control.disabled=true;
  try{
-  const {action,...identity}=edit;
+  formData.note=window.equipmentPhotos.note(formData.note,edit.photo);
+  const {action,photo,...identity}=edit;
   const result=await window.workstationRole.request(action,{...formData,...identity});
   if(result.saved!==1)throw new Error('無法確認修改結果。');
   equipmentEditDialog.close();
@@ -657,8 +659,9 @@ function renderEquipmentStock(){
    const info=document.createElement('div');
    info.textContent=asset.code+' ｜ '+asset.name+' ｜ 可用 '+asset.available+'/'+asset.total+
     (asset.loaned>Number(asset.total)?' ｜ 借出超出庫存，請核對':'')+
-    (asset.location?' ｜ '+asset.location:'')+(asset.note?' ｜ '+asset.note:'');
+    (asset.location?' ｜ '+asset.location:'')+(window.equipmentPhotos.text(asset.note)?' ｜ '+window.equipmentPhotos.text(asset.note):'');
    line.append(info);
+   window.equipmentPhotos.controls(line,'asset',asset);
    if(window.workstationRole?.can('equipment.editAsset')){
     const editButton=button('編輯器材資料',()=>openEquipmentEdit('equipment.editAsset',asset));
     editButton.setAttribute('aria-label','編輯器材資料：'+asset.name+' '+asset.code);
@@ -711,8 +714,9 @@ async function refreshEquipment(preferredCategory){
    const date=record.out?'借出 '+equipmentTime(record.out):'借出日待補';
    info.append(name,document.createTextNode(status+' ｜ '+date+(record.due?' ｜ 應還 '+record.due:'')+
     ' ｜ 未還 '+record.left+'/'+record.qty+(record.back?' ｜ 最近歸還 '+equipmentTime(record.back):'')+
-    (record.code&&!known.has(record.code)?' ｜ 編號待核對':'')+(record.note?' ｜ '+record.note:'')));
+    (record.code&&!known.has(record.code)?' ｜ 編號待核對':'')+(window.equipmentPhotos.text(record.note)?' ｜ '+window.equipmentPhotos.text(record.note):'')));
    line.append(info);
+   window.equipmentPhotos.controls(line,'loan',record);
    if(window.workstationRole?.can('equipment.editLoan'))line.append(button('編輯',()=>openEquipmentEdit('equipment.editLoan',record)));
    if(!returned&&window.workstationRole?.active())line.append(button('登記歸還',()=>{
     const answer=prompt('請輸入本次歸還數量',String(record.left));
@@ -1981,19 +1985,19 @@ function receiptFilename(row,file,id){
  const amount=(row.amount/100).toFixed(2).replace(/\.00$/,'');
  return [row.date,kind,title,amount+'元',id.slice(0,8)].join('_')+'.'+extensions[file.type];
 }
-async function uploadReceipt(file,id,row){
+async function uploadDriveAttachment(file,id,{folder,property,name}){
  const headers={Authorization:'Bearer '+sheetsToken};
  const query=new URLSearchParams({
-  q:"'"+receiptFolder+"' in parents and trashed=false and appProperties has { key='ledgerEntry' and value='"+id+"' }",
+  q:"'"+folder+"' in parents and trashed=false and appProperties has { key='"+property+"' and value='"+id+"' }",
   fields:'files(id,webViewLink)',pageSize:'1'
  });
  const previous=await fetch('https://www.googleapis.com/drive/v3/files?'+query,{headers});
- if(!previous.ok)throw new Error('無法讀取憑證資料夾（'+previous.status+'）。請確認 Drive API 及資料夾權限。');
+ if(!previous.ok)throw new Error('無法讀取照片／憑證資料夾（'+previous.status+'）。請確認 Drive API 及資料夾權限。');
  const [saved]=(await previous.json()).files;
  const link=item=>item.webViewLink||'https://drive.google.com/open?id='+item.id;
  if(saved)return link(saved);
  const boundary='ledger_'+id;
- const metadata=JSON.stringify({name:receiptFilename(row,file,id),parents:[receiptFolder],appProperties:{ledgerEntry:id}});
+ const metadata=JSON.stringify({name,parents:[folder],appProperties:{[property]:id}});
  const body=new Blob([
   '--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+metadata+'\r\n',
   '--'+boundary+'\r\nContent-Type: '+file.type+'\r\n\r\n',file,'\r\n--'+boundary+'--\r\n'
@@ -2001,8 +2005,11 @@ async function uploadReceipt(file,id,row){
  const result=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink',{
   method:'POST',headers:{...headers,'Content-Type':'multipart/related; boundary='+boundary},body
  });
- if(!result.ok)throw new Error('憑證上傳失敗（'+result.status+'）。請確認 Drive API 及資料夾權限。');
+ if(!result.ok)throw new Error('檔案上傳失敗（'+result.status+'）。請確認 Drive API 及資料夾權限。');
  return link(await result.json());
+}
+async function uploadReceipt(file,id,row){
+ return uploadDriveAttachment(file,id,{folder:receiptFolder,property:"ledgerEntry",name:receiptFilename(row,file,id)});
 }
 async function writeCloudEntry(row,file,original){
  await authorizeSheets(Boolean(file));
@@ -2204,6 +2211,7 @@ async function init(){
 }
 init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認網站儲存空間可用。','status','error'));
 </script>
+<script src="equipment-photos.js?v=1"></script>
 <script src="finance-review.js?v=server-report"></script>
 <dialog id="weeklyReportDialog" aria-labelledby="weeklyReportTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
