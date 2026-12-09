@@ -265,6 +265,25 @@ test('coach queue lists students with attention flags first', () => {
  const report = call(0,'weekly.inspect',{weekEnd:'2026-11-29',id:'i2'}).report;
  assert.equal(report.phase.code,'taper');
  assert.equal(report.completeness.rpeRate,0.4);
+ assert.equal(rows[0].completeness.wellnessDays,3);
+ assert.equal(rows.find(row => row.name === '甲').completeness.rpeRate,null);
+});
+
+test('key-session and sprint quality pass through the whitelist', () => {
+ const {call,settings} = setup();
+ settings.WEEKLY_INGEST_SECRET = 'a'.repeat(64);
+ const draft = {...queueDraft('i2','乙'),schema:2,
+  keySessions:[{date:'2026-11-25',name:'V02 5×5',verdict:'略低於目標',text:'目標 5 趟',ratios:[1.0,0.97,'x',0.9],extra:'drop'}],
+  sprintQuality:{verdict:'狀態在線',text:'本週最佳',fade:'yes',best5:0.97,days90:2,target90:[2,3,9],secret:'drop'}};
+ const payload = JSON.stringify([draft]);
+ const timestamp = Date.now();
+ const signature = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update(timestamp+'.'+payload).digest('hex');
+ call(9,'weekly.ingest',{payload,timestamp,signature});
+ const report = call(0,'weekly.inspect',{weekEnd:'2026-11-29',id:'i2'}).report;
+ assert.deepEqual(report.keySessions,[{date:'2026-11-25',name:'V02 5×5',verdict:'略低於目標',text:'目標 5 趟',ratios:[1,0.97,null,0.9]}]);
+ assert.equal(report.sprintQuality.fade,false);
+ assert.deepEqual(report.sprintQuality.target90,[2,3]);
+ assert.equal(report.sprintQuality.secret,undefined);
 });
 
 test('external athletes (e.g. university) see only their own weekly report, bound by Intervals ID', () => {
@@ -342,4 +361,13 @@ test('daily alerts: signed ingest, coach-only reading, resolve survives a same-d
  assert.equal(list.find(item => item.athleteId === 'i1').status,'已處理');
  assert.equal(list[0].status,'未處理');
  assert.equal(call(0,'alerts.resolve',{date:today,athleteId:'i9',reason:'x'}).error,'alerts_stale');
+ // 同一則警訊處理過後，之後幾天重複出現時維持「已處理」
+ const tomorrow = new Date(Date.now() + 32 * 3600000).toISOString().slice(0,10);
+ const payload = JSON.stringify({date:tomorrow, alerts:alerts.slice(0,2)});
+ const timestamp = Date.now();
+ const signature = createHmac('sha256',settings.WEEKLY_INGEST_SECRET).update('alerts.'+timestamp+'.'+payload).digest('hex');
+ assert.equal(call(9,'alerts.ingest',{payload,timestamp,signature}).alerts,2);
+ const next = call(0,'alerts.read').alerts.filter(item => item.date === tomorrow);
+ assert.equal(next.find(item => item.athleteId === 'i1').status,'已處理');
+ assert.equal(next.find(item => item.athleteId === 'i2').status,'未處理');
 });

@@ -62,13 +62,20 @@
  // ---- 白話解讀 ----
  const EVALUATION = {
   '達標': ['good', '本週訓練量和計畫差不多，執行得很好。'],
-  '部分達標': ['warn', '有部分課表沒完成或量不足。不用自己補練，照下週課表走就好。'],
+  '部分達標': ['warn', '有部分課表沒完成、量不足，或關鍵課功率沒騎到目標。不用自己補練，照下週課表走就好。'],
   '未達標': ['warn', '本週完成的訓練明顯少於計畫（可能是缺課、提早結束或關鍵課沒完成）。原因和做法看下方「下週重點」。'],
   '超出計畫': ['warn', '練得比計畫多或恢復課騎太強。額外加量會提高受傷和過度疲勞的風險，請先和教練討論。'],
   '資料不足': ['info', '本週資料不夠完整（例如有活動讀不到或沒有課表），系統不做好壞判斷。'],
   '恢復不足': ['bad', '恢復指標顯示你偏累。優先睡飽、吃好，高強度課前若仍疲勞請告訴教練。'],
   '恢復警示': ['bad', '恢復指標出現警訊。先注意睡眠與身體狀況，有不舒服請告訴教練。'],
   '數據摘要': ['info', '短距離的課程品質主要看峰值功率，本週以數據摘要為主。'],
+  '狀態在線': ['good', '衝刺峰值有出來，接近或超過你一年內的最佳。'],
+  '接近個人最佳': ['good', '衝刺峰值接近你一年內的最佳，狀態不錯。'],
+  '符合一般準備期': ['good', '現在是一般準備期，重點在肌力和基礎，衝刺峰值不是這個階段的重點。'],
+  '量足但峰值沒出來': ['warn', '有做衝刺，但峰值沒有出來。可能是疲勞、睡不夠或暖身不夠，原因看下方「下週重點」。'],
+  '峰值偏低': ['warn', '本週接近最佳的高品質衝刺很少。'],
+  '高品質刺激不足': ['warn', '這個階段需要更多接近個人最佳的衝刺日，本週少於目標。'],
+  '高強度刺激偏多': ['warn', '接近最佳的衝刺日超過這個階段的目標，要留意恢復。'],
   '同週切換': ['info', '本週中途換了訓練計畫，逐堂評價依各自日期判斷。'],
   '計畫分類待確認': ['info', '教練還沒確認你目前的訓練項目，本週只列出事實數據。'],
  };
@@ -245,7 +252,25 @@
   if (sprint && v2) {
    const box = section(root, '短距離峰值曝露', '系統檢查每次訓練的 5～30 秒最高功率。達到個人歷史最佳 90% 的日子算「峰值候選日」，達到 95% 算「強峰值日」。這是用來看你有沒有練到真正的高速衝刺。');
    const e = report.sprintExposure || {};
-   table(box, ['項目', '本週天數'], [['90% 峰值候選日', fmt(e.candidateDays90, 0, ' 天')], ['95% 強峰值日', fmt(e.strongDays95, 0, ' 天')]]);
+   const q = report.sprintQuality;
+   const goal = q && Array.isArray(q.target90) && finite(q.target90[0]) ? q.target90[0] + '–' + q.target90[1] + ' 天' : '—';
+   table(box, ['項目', '本週天數', q?.phaseName ? q.phaseName + '目標' : '階段目標'],
+    [['90% 峰值候選日', fmt(e.candidateDays90, 0, ' 天'), goal], ['95% 強峰值日', fmt(e.strongDays95, 0, ' 天'), '']]);
+   if (q && [q.best5, q.best15, q.best30].some(finite)) {
+    box.append(el('p', 'wr-small', '本週最佳功率 ÷ 你一年內的最佳（100% 代表追平或創新高）：'));
+    for (const [label, value] of [['5 秒', q.best5], ['15 秒', q.best15], ['30 秒', q.best30]]) {
+     const line = el('div', 'wr-bar-row');
+     line.append(el('span', 'wr-bar-label', label));
+     const bar = el('span', 'wr-bar');
+     const fill = el('i');
+     fill.style.width = Math.min(100, Math.max(0, (finite(value) ? value : 0) * 100)) + '%';
+     fill.style.background = !finite(value) ? '#c5d0db' : value >= 0.95 ? COLORS.green : value >= 0.9 ? COLORS.blue : COLORS.orange;
+     bar.append(fill);
+     line.append(bar, el('span', 'wr-bar-value', pct(value)));
+     box.append(line);
+    }
+   }
+   if (q?.fade) note(box, '衝刺峰值已連續兩週下滑，但訓練量沒有減少，可能是疲勞累積。', 'warn');
    if (finite(report.extras?.sprintFade)) note(box, '5 秒到 30 秒功率衰減 ' + pct(report.extras.sprintFade) + '：數字越小，代表越能把速度維持到最後。');
   } else {
    const box = section(root, '本週各強度時間占比', '低強度是輕鬆騎、能聊天的強度；中強度是節奏騎；高強度是間歇和衝刺。耐力選手大部分時間應該在低強度，高強度只占一小部分。');
@@ -258,6 +283,29 @@
     const d = report.extras.decoupling;
     note(box, '心率功率解耦 ' + pct(d) + '：' + (d < 0.05 ? '長時間騎乘心率穩定，有氧耐力表現良好。' :
      d < 0.1 ? '後段心率有上升，可留意補水、天氣或疲勞。' : '後段心率上升明顯，可能是疲勞、天熱或補給不足。'));
+   }
+  }
+
+  // 關鍵課品質（耐力：每一趟有沒有騎到目標功率）
+  if (v2 && Array.isArray(report.keySessions) && report.keySessions.length) {
+   const box = section(root, '關鍵課品質', '系統把教練排的間歇目標功率，和你實際每一趟的平均功率比對。落在目標 95%～110% 算達標；太低代表沒騎到，太高代表衝太猛，後面幾趟容易掉。只檢查 2 分鐘以上、強度 88% FTP 以上的段落。');
+   const tone = {'達標':'good', '騎太猛':'warn', '無法判斷':'info'};
+   for (const k of report.keySessions) {
+    const item = el('div', 'wr-key');
+    item.append(el('div', 'wr-session-top'));
+    item.firstChild.append(el('span', 'wr-date', md(k.date)), el('span', 'wr-session-name', k.name || '—'),
+     el('span', 'wr-badge wr-' + (tone[k.verdict] || 'warn'), k.verdict || '—'));
+    item.append(el('p', 'wr-small', k.text || ''));
+    if (k.ratios?.length) {
+     const reps = el('div', 'wr-reps');
+     k.ratios.forEach((ratio, index) => {
+      const rep = el('span', 'wr-rep', (index + 1) + '｜' + pct(ratio));
+      rep.style.background = !finite(ratio) ? '#c5d0db' : ratio > 1.1 ? COLORS.orange : ratio >= 0.95 ? COLORS.green : ratio >= 0.9 ? COLORS.blue : COLORS.red;
+      reps.append(rep);
+     });
+     item.append(reps);
+    }
+    box.append(item);
    }
   }
 
@@ -403,6 +451,8 @@
  .wr-chart{width:100%;height:auto;display:block}
  .wr-scroll{overflow-x:auto}.wr-table{border-collapse:collapse;width:100%;font-size:.88rem}
  .wr-table th,.wr-table td{border-bottom:1px solid #e3eaf2;padding:.35rem .4rem;text-align:left;white-space:nowrap}.wr-table th{background:#ECF3F9}
+ .wr-key{border-bottom:1px solid #e3eaf2;padding:.45rem 0}.wr-key .wr-badge{margin:0 0 0 auto;font-size:.8rem;padding:.05rem .5rem}
+ .wr-reps{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.25rem}.wr-rep{color:#fff;border-radius:6px;padding:.05rem .45rem;font-size:.8rem}
  .wr-sessions{list-style:none;padding:0;margin:0}.wr-sessions li{border-bottom:1px solid #e3eaf2;padding:.45rem 0}
  .wr-session-top{display:flex;gap:.5rem;align-items:baseline}.wr-date{color:#5B6B7B;font-size:.84rem;min-width:2.8rem}
  .wr-session-name{flex:1;font-weight:600}.wr-result{font-size:.84rem;background:#ECF3F9;border-radius:6px;padding:0 .4rem;white-space:nowrap}

@@ -30,6 +30,9 @@
   get('weeklyInspect').hidden = true;
   get('weeklyInspect').replaceChildren();
  }
+ // 恢復問卷少於 4 天、或 RPE 填不到一半，列為「資料填寫偏低」。
+ const lowFill = fill => !!fill && ((Number.isFinite(fill.wellnessDays) && fill.wellnessDays < 4) ||
+  (Number.isFinite(fill.rpeRate) && fill.rpeRate < 0.5));
  function draw(result) {
   week.replaceChildren();
   for (const end of result.weeks) {
@@ -66,6 +69,16 @@
     tag.style.fontSize = '.86rem';
     who.append(tag);
    }
+   const fill = row.completeness;
+   if (fill) {
+    const days = value => Number.isFinite(value) ? value : '—';
+    const low = lowFill(fill);
+    const line = element('div','資料｜恢復 ' + days(fill.wellnessDays) + '/' + (fill.expectedDays || 7) + ' 天｜HRV ' + days(fill.hrvDays) +
+     ' 天｜RPE ' + (Number.isFinite(fill.rpeRate) ? Math.round(fill.rpeRate * 100) + '%' : '—'));
+    line.style.fontSize = '.82rem';
+    line.style.color = low ? '#9C0006' : '#5B6B7B';
+    who.append(line);
+   }
    if (row.id) {
     const view = element('button','查看');
     view.type = 'button';
@@ -99,7 +112,8 @@
   const pending = result.rows.filter(row => row.status !== 'ready' && row.status !== '已發布').length;
   const urgent = result.rows.filter(row => (row.attention || []).some(flag => flag.level === 'high')).length;
   const watch = result.rows.filter(row => (row.attention || []).length).length;
-  status.textContent = result.weekEnd + '｜需優先關注 ' + urgent + ' 人｜有提醒 ' + watch + ' 人（排在最前面）｜已發布 ' + done + ' 人｜待發布 ' + (selection.length - done) + ' 人｜名單待處理 ' + pending + ' 人';
+  const lowData = result.rows.filter(row => lowFill(row.completeness)).length;
+  status.textContent = result.weekEnd + '｜需優先關注 ' + urgent + ' 人｜有提醒 ' + watch + ' 人（排在最前面）｜已發布 ' + done + ' 人｜待發布 ' + (selection.length - done) + ' 人｜名單待處理 ' + pending + ' 人｜資料填寫偏低 ' + lowData + ' 人';
  }
  async function inspect(row) {
   const target = get('weeklyInspect');

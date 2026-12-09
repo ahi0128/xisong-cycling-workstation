@@ -667,6 +667,13 @@ function weeklyCleanReport_(input) {
         weekEnd:t(row?.weekEnd,10), discipline:t(row?.discipline), load:cell(row?.load),
         values:(Array.isArray(row?.values) ? row.values : []).slice(0,3).map(cell)}))},
     sprintExposure:input.sprintExposure ? {candidateDays90:n(exposure.candidateDays90), strongDays95:n(exposure.strongDays95)} : null,
+    keySessions:(Array.isArray(input.keySessions) ? input.keySessions : []).slice(0,10).map(item => ({
+      date:validDay(item?.date) ? item.date : '', name:t(item?.name,160), verdict:t(item?.verdict,20), text:t(item?.text,200),
+      ratios:(Array.isArray(item?.ratios) ? item.ratios : []).slice(0,20).map(n)})),
+    sprintQuality:input.sprintQuality ? (q => ({verdict:t(q.verdict,20), text:t(q.text,240), fade:q.fade === true,
+      phaseName:t(q.phaseName,20), best5:n(q.best5), best15:n(q.best15), best30:n(q.best30),
+      days90:n(q.days90), days95:n(q.days95),
+      target90:Array.isArray(q.target90) ? q.target90.slice(0,2).map(n) : null}))(o(input.sprintQuality)) : null,
     extras:Object.fromEntries(['rpe','highIntensityPlanned','highIntensityMatched','recoveryTooHard',
       'extraSessions','decoupling','sprintFade'].map(key => [key,n(extras[key])]).concat([['dataStatus',t(extras.dataStatus,40)]])),
     recoveryDaily:input.recoveryDaily ? {status:t(daily.status,20), pairedDays:n(daily.pairedDays), hrvMethod:t(daily.hrvMethod,10), excluded:n(daily.excluded),
@@ -943,7 +950,8 @@ function weeklyQueue_(request, props) {
     const weekEnd = weeks.includes(request.weekEnd) ? request.weekEnd : weeks[0];
     const rows = weekEnd ? weeklyCandidates_(store, weekEnd, props)
       .map(({id,name,email,status,version,report}) => ({id,name,email,status,version,
-        attention:report && Array.isArray(report.attention) ? weeklyCleanReport_(report)?.attention || [] : [],
+        ...(clean => ({attention:clean?.attention || [], completeness:clean?.completeness || null}))(
+          report && report.schema === 2 ? weeklyCleanReport_(report) : null),
         note:status === '已發布' ? weeklyPublishedNote_(store, email, id, weekEnd) : ''}))
       .sort((a,b) => weeklyUrgency_(a) - weeklyUrgency_(b)) : [];
     return {weeks, weekEnd, rows};
@@ -1132,12 +1140,14 @@ function alertsIngest_(request, props) {
     const cutoff = Utilities.formatDate(new Date(Date.now() - ALERT_KEEP_DAYS * 86400000), 'Asia/Taipei', 'yyyy-MM-dd');
     const old = weeklySheetRows_(sheet).filter(row => row[0]);
     // 同一天重跑時保留已處理的紀錄，其餘以最新檢查結果取代。
-    const handled = old.filter(row => row[0] === batch.date && row[5] === '已處理');
+    // 已處理的同一則警訊（同選手、同原因）7 天內不再要求重複處理，例如「授權中斷」。
+    const handledFrom = Utilities.formatDate(new Date(new Date(batch.date + 'T00:00:00+08:00').getTime() - 6 * 86400000), 'Asia/Taipei', 'yyyy-MM-dd');
+    const handled = old.filter(row => row[0] >= handledFrom && row[0] <= batch.date && row[5] === '已處理');
     const kept = old.filter(row => row[0] !== batch.date && row[0] >= cutoff);
     const fresh = alerts.map(row => {
       const done = handled.find(item => item[1] === row[1] && item[4] === row[4]);
       row[2] = names[row[1]] || row[2];
-      return done ? done : row;
+      return done ? [row[0], ...done.slice(1)] : row;
     });
     const rows = [...kept, ...fresh].sort((a,b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
     const blank = ALERT_HEADERS.map(() => '');
@@ -1174,8 +1184,15 @@ function alertsCoach_(request, props, email) {
     });
   }
   const since = Utilities.formatDate(new Date(Date.now() - 7 * 86400000), 'Asia/Taipei', 'yyyy-MM-dd');
-  const alerts = weeklySheetRows_(sheet).filter(row => row[0] && row[0] >= since)
-    .map(row => ({date:row[0], athleteId:row[1], name:row[2], level:row[3], reason:row[4], status:row[5], by:row[6], at:row[7]}))
+  // 同一位選手、同一個原因連續多天出現時只列最新一筆，並標示出現天數。
+  const latestByKey = new Map();
+  for (const row of weeklySheetRows_(sheet).filter(row => row[0] && row[0] >= since)) {
+    const key = row[1] + '\u0000' + row[4];
+    const seen = latestByKey.get(key);
+    latestByKey.set(key, {row: !seen || row[0] >= seen.row[0] ? row : seen.row, days:(seen?.days || 0) + 1});
+  }
+  const alerts = [...latestByKey.values()]
+    .map(({row, days}) => ({date:row[0], athleteId:row[1], name:row[2], level:row[3], reason:row[4], status:row[5], by:row[6], at:row[7], days}))
     .sort((a,b) => (a.status === '已處理') - (b.status === '已處理') || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) ||
       (a.level === 'high' ? 0 : 1) - (b.level === 'high' ? 0 : 1));
   return {alerts, latest:alerts.reduce((max, item) => item.date > max ? item.date : max, '')};

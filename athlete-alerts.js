@@ -36,7 +36,7 @@
    const card = el('div', undefined, 'border:1px solid #d4dfed;border-radius:10px;padding:.6rem .75rem;margin:.5rem 0;' + (done ? 'opacity:.55' : ''));
    const top = el('div', undefined, 'display:flex;gap:.5rem;align-items:center;flex-wrap:wrap');
    top.append(el('span', name, `background:${bg};color:${color};font-weight:700;border-radius:999px;padding:0 .6rem`),
-    el('strong', item.name || item.athleteId), el('span', item.date, 'color:#5B6B7B;font-size:.85rem'));
+    el('strong', item.name || item.athleteId), el('span', item.date + (item.days > 1 ? '（近 7 天出現 ' + item.days + ' 天）' : ''), 'color:#5B6B7B;font-size:.85rem'));
    const reason = el('p', item.reason, 'margin:.35rem 0');
    const check = el('label', undefined, 'font-size:.9rem');
    const box = el('input'); box.type = 'checkbox'; box.checked = done;
