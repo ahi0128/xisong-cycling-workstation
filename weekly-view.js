@@ -288,8 +288,8 @@
 
   // 關鍵課品質（耐力：每一趟有沒有騎到目標功率）
   if (v2 && Array.isArray(report.keySessions) && report.keySessions.length) {
-   const box = section(root, '關鍵課品質', '系統把教練排的間歇目標功率，和你實際每一趟的平均功率比對。落在目標 95%～110% 算達標；太低代表沒騎到，太高代表衝太猛，後面幾趟容易掉。只檢查 2 分鐘以上、強度 88% FTP 以上的段落。');
-   const tone = {'達標':'good', '騎太猛':'warn', '無法判斷':'info'};
+   const box = section(root, '關鍵課品質', '系統把教練排的間歇目標功率，和你實際每一趟的平均功率比對。落在目標 95%～110% 算達標；太低代表沒騎到，太高代表衝太猛，後面幾趟容易掉。只檢查 2 分鐘以上、強度 88% FTP 以上的段落。戶外騎乘常被切成很多小段，抓不到完整分段時，改算「達到目標 90% 以上」的累積時間。');
+   const tone = {'達標':'good', '分段達標':'good', '騎太猛':'warn', '無法判斷':'info'};
    for (const k of report.keySessions) {
     const item = el('div', 'wr-key');
     item.append(el('div', 'wr-session-top'));
