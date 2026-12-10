@@ -4,8 +4,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const photos=require('../equipment-photos.js');
 const LINK='https://drive.google.com/open?id=abc_123';
-test('equipment filename includes date, item, condition and quantity with safe characters',()=>{
- assert.equal(photos.filename({date:'2026-12-10',type:'loan',code:'WHL-001',title:'碟輪 / 黑色',condition:'刮痕',quantity:2,id:'12345678-aaaa',mime:'image/jpeg'}),'2026-12-10_器材_借用_WHL-001_碟輪 黑色_刮痕_2件_12345678.jpg');
+test('equipment filename includes date, item and quantity with safe characters',()=>{
+ assert.equal(photos.filename({date:'2026-12-10',type:'loan',code:'WHL-001',title:'碟輪 / 黑色',quantity:2,id:'12345678-aaaa',mime:'image/jpeg'}),'2026-12-10_器材_借用_WHL-001_碟輪 黑色_2件_12345678.jpg');
  assert.throws(()=>photos.filename({date:'2026-12-10',quantity:0,mime:'image/jpeg'}));
  assert.throws(()=>photos.filename({date:'2026-12-10',quantity:1,mime:'text/html'}));
 });
@@ -46,4 +46,12 @@ test('retry reuses already uploaded file instead of posting a duplicate',async()
  const ctx=uploadContext(async()=>{calls++;return {ok:true,json:async()=>({files:[{id:'existing'}]})}});
  assert.equal(await ctx.uploadDriveAttachment({},'photo-id',{folder:'private-folder',property:'equipmentPhoto',name:'photo.jpg'}),'https://drive.google.com/open?id=existing');
  assert.equal(calls,1);
+});
+
+test('loan photo metadata uses recorded item, full quantity and Taiwan loan date',()=>{
+ const record={code:'WHL-001',item:'碟輪',out:'2026-12-09T23:30:00.000Z',qty:2};
+ assert.deepEqual(photos.recordMetadata('loan',record,'2026-12-12'),{type:'loan',code:'WHL-001',title:'碟輪',date:'2026-12-10',quantity:2});
+ assert.equal(photos.recordMetadata('loan',{...record,out:'2026-12-08'},'2026-12-12').date,'2026-12-08');
+ assert.throws(()=>photos.recordMetadata('loan',{...record,out:''},'2026-12-12'));
+ assert.equal(photos.recordMetadata('asset',{code:'WHL-001',name:'碟輪',total:'4'},'2026-12-12').quantity,4);
 });
