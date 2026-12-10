@@ -212,7 +212,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 </style>
 <section id="equipment" hidden>
 <h2>器材借用</h2>
-<p>登記後可在器材庫存或借用紀錄旁按「上傳照片」，填寫照片日期、品相及數量；系統會自動命名並保存至雲端硬碟。</p>
+<p>登記後可在器材庫存或借用紀錄旁按「上傳照片」，日期、品項及數量會從該筆紀錄自動帶入，選擇照片即可上傳並自動命名。</p>
 <details><summary>新增器材</summary>
 <p id="equipmentLoginRequired" hidden>請用上方「使用 Google 帳號登入工作站」登記器材、借出或歸還。</p><form id="assetForm" hidden>
 <p>依類別自動編號。你可以在儲存前調整類別。</p>
@@ -2211,7 +2211,7 @@ async function init(){
 }
 init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認網站儲存空間可用。','status','error'));
 </script>
-<script src="equipment-photos.js?v=1"></script>
+<script src="equipment-photos.js?v=2"></script>
 <script src="finance-review.js?v=server-report"></script>
 <dialog id="weeklyReportDialog" aria-labelledby="weeklyReportTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
