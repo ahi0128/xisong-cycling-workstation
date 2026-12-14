@@ -2605,7 +2605,10 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 (() => {
  const panel = $('exams'), form=$('examForm'), setup=$('examSetup'), status=$('examStatus');
  const controls=form.elements;
- let scene=null, busy=false;
+ let scene=null, busy=false, dirty=false;
+ const ruleLine=()=>scene.date+' ｜ '+labels[scene.event]+'｜'+clock(scene.target,scene.event)+' 滿分，超時每 '+seconds(scene.step)+' 秒扣 1 分'
+  +(scene.confirmed?'（已確認，成績已鎖定）':'');
+ const markDirty=()=>{if(scene&&!scene.confirmed&&!dirty){dirty=true;report('有尚未儲存的變更，分數已依目前設定重新計算。')}};
  const states=['未測','有效','待補測','作廢'];
  const labels={climb:'中央社區爬坡',sprint:'土地公廟 300 公尺上坡衝刺'};
  const report=(message,error=false)=>{status.textContent=message;status.dataset.result=error?'error':''};
@@ -2672,26 +2675,28 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
     total.textContent=scene.confirmed?row.total??'—':value===null?'—':Math.max(0,value-row.deduction);
    };
    time.oninput=()=>{
+    markDirty();
     row.time=parse(time.value);
     time.setCustomValidity(time.value&&!row.time?'請輸入有效計時。':'');
     if(row.time&&row.status==='未測'){state.value='有效';row.status='有效'}
     if(!time.value&&row.status==='有效'){state.value='未測';row.status='未測'}
     update();
    };
-   state.onchange=()=>{row.status=state.value;update()};
-   note.oninput=()=>{row.note=note.value};
+   state.onchange=()=>{markDirty();row.status=state.value;update()};
+   note.oninput=()=>{markDirty();row.note=note.value};
    update();
   }
  }
  function show(next) {
-  scene=next;
+  scene=next;dirty=false;
   for(const key of ['start','end','target','step'])controls[key].disabled=next.confirmed;
   $('examRefresh').hidden=next.confirmed;
   $('examSave').hidden=$('examConfirm').hidden=next.confirmed;
   controls.start.value=next.start;controls.end.value=next.end;
   controls.target.value=clock(next.target,next.event);controls.step.value=seconds(next.step);
   setup.hidden=false;
-  $('examRule').textContent=next.date+' ｜ '+labels[next.event]+'｜'+clock(next.target,next.event)+' 滿分，超時每 '+seconds(next.step)+' 秒扣 1 分';
+  $('examRule').textContent=ruleLine();
+  for(const key of ['target','step'])controls[key].setCustomValidity('');
   $('examAttendancePeriod').textContent='差勤扣分依據｜'+next.start+' 至 '+next.end;
   renderRows();
  }
@@ -2723,19 +2728,27 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
  });
  $('examOpen').onclick=()=>run(async()=>{
   if(!$('examDate').reportValidity())return;
+  if(dirty&&!confirm('目前場次有尚未儲存的變更，確定要放棄並開啟其他場次？'))return;
   const next=await window.workstationRole.request('exam.read',selected());
   show(next);
-  report([next.confirmed?'已確認':next.revision?'草稿':'新場次',
+  report([next.confirmed?'已確認':next.revision?'草稿':next.rulesFrom?'新場次｜計分標準沿用 '+next.rulesFrom+' 場次':'新場次',
    next.other.length?'未設定組別：'+next.other.join('、'):'',
    next.missing.length?'固定名單未找到：'+next.missing.join('、'):''].filter(Boolean).join(' ｜ '));
  });
- for(const key of ['target','step'])controls[key].onchange=()=>{
-  if(!form.reportValidity())return;
-  try{const rules=settings();scene.target=rules.target;scene.step=rules.step;
-   $('examRule').textContent=scene.date+' ｜ '+labels[scene.event]+'｜'+clock(rules.target,scene.event)+' 滿分，超時每 '+seconds(rules.step)+' 秒扣 1 分';
-   renderRows();
-  }catch(e){report(e.message,true)}
+ for(const key of ['target','step'])controls[key].oninput=()=>{
+  if(!scene||scene.confirmed)return;
+  const value=parse(controls[key].value);
+  controls[key].setCustomValidity(value?'':key==='target'?'請輸入滿分時間，例如 10:30.00。':'請輸入秒數，例如 5 或 2.5。');
+  if(!value){report(key==='target'?'滿分時間格式不正確，分數暫用上一個有效設定。':'扣分間距格式不正確，分數暫用上一個有效設定。',true);return}
+  if(scene[key]===value)return;
+  scene[key]=value;
+  $('examRule').textContent=ruleLine();
+  renderRows();
+  dirty=false;markDirty();
  };
+ // Enter in a field must not save the draft by accident.
+ form.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target instanceof HTMLInputElement)e.preventDefault()});
+ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
  function refreshExamAttendance(){
   return run(async()=>{
   if(!form.reportValidity())return;

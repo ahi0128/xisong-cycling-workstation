@@ -1,0 +1,71 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'apps-script/WorkstationAccess.gs'), 'utf8');
+
+function sheet(rows) {
+ return {
+  rows,
+  getDataRange: () => ({getValues: () => rows.map(r => [...r]), getDisplayValues: () => rows.map(r => r.map(String))}),
+  getRange: (r, c, h = 1, w = 1) => ({
+   getDisplayValues: () => rows.slice(r - 1, r - 1 + h).map(row => row.slice(c - 1, c - 1 + w).map(String)),
+   setValues: values => values.forEach((line, i) => { rows[r - 1 + i] = line; })
+  }),
+  getLastRow: () => rows.length,
+  getMaxRows: () => 1000
+ };
+}
+
+function setup(examRows) {
+ const context = {};
+ vm.createContext(context);
+ vm.runInContext(source, context);
+ const header = vm.runInContext('EXAM_COLUMNS', context);
+ const exams = sheet([header, ...examRows]);
+ const team = {
+  '隊費固定名單': sheet([['姓名', '年級'], ['甲', '2'], ['乙', '2']]),
+  '術科分組': sheet([['姓名', '組別'], ['甲', '中長距離'], ['乙', '公路']]),
+  '學生差勤': sheet([['日期', '時段', '姓名', '差勤', '登錄時間']])
+ };
+ context.LockService = {getScriptLock: () => ({tryLock: () => true, releaseLock() {}})};
+ context.SpreadsheetApp = {
+  flush() {},
+  openById: id => ({getSheetByName: name => id === 'exam' ? (name === '成績紀錄' ? exams : null) : team[name] || null})
+ };
+ context.Utilities = {getUuid: () => 'rev'};
+ const props = {getProperty: key => ({WORKSTATION_EXAM_BOOK_ID: 'exam', WORKSTATION_BOOK_ID: 'team'})[key]};
+ return {exam: request => context.workstationExam_(request, props)};
+}
+
+const saved = (date, event, target, step) =>
+ [date, event, date, date, target, step, '甲', '中長距離', '有效', 65000, 0, 0, 0, '', '[]', '已確認', 'r', 't']
+;
+
+test('a new session uses the latest earlier session rules of the same event', () => {
+ const {exam} = setup([saved('2026-12-03', 'climb', 60000, 1000), saved('2026-11-20', 'climb', 63000, 500), saved('2026-12-05', 'sprint', 3300, 20)]);
+ const result = exam({action: 'exam.read', date: '2026-12-14', event: 'climb'});
+ assert.equal(result.target, 60000);
+ assert.equal(result.step, 1000);
+ assert.equal(result.rulesFrom, '2026-12-03');
+ // 65000 vs 60000 with 10-second steps: ceil(50/10)=5 points off.
+ assert.equal(result.rows.find(row => row.name === '甲').score, null); // not yet tested in the new session
+});
+
+test('without earlier sessions the built-in defaults still apply, and explicit rules win', () => {
+ const {exam} = setup([]);
+ const fresh = exam({action: 'exam.read', date: '2026-12-14', event: 'climb'});
+ assert.deepEqual([fresh.target, fresh.step, fresh.rulesFrom], [63000, 500, '']);
+ const {exam: exam2} = setup([saved('2026-12-03', 'climb', 60000, 1000)]);
+ const chosen = exam2({action: 'exam.read', date: '2026-12-14', event: 'climb', target: 62000, step: 200});
+ assert.deepEqual([chosen.target, chosen.step, chosen.rulesFrom], [62000, 200, '']);
+});
+
+test('saving recomputes every score from the submitted rules', () => {
+ const {exam} = setup([]);
+ const saved = exam({action: 'exam.save', date: '2026-12-14', event: 'climb', revision: '', target: 60000, step: 1000,
+  start: '2026-12-01', end: '2026-12-14', entries: [{name: '甲', status: '有效', time: 65000, note: ''}, {name: '乙', status: '有效', time: 61001, note: ''}]});
+ assert.deepEqual([...saved.rows.map(row => row.score)], [95, 98]);
+});

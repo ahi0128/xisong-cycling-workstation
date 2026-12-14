@@ -1025,8 +1025,11 @@ function workstationExam_(request, props) {
   return workstationLocked_(() => {
     const id = props.getProperty('WORKSTATION_EXAM_BOOK_ID');
     let sheet = id ? workstationSheet_(SpreadsheetApp.openById(id),'成績紀錄',EXAM_COLUMNS) : null;
-    const stored = (sheet ? sheet.getDataRange().getValues().slice(1) : [])
-      .map((row,i) => ({row,line:i+2})).filter(({row}) => row[0] === date && row[1] === event);
+    const all = (sheet ? sheet.getDataRange().getValues().slice(1) : []).map((row,i) => ({row,line:i+2}));
+    const stored = all.filter(({row}) => row[0] === date && row[1] === event);
+    // 新場次沿用同一項目最近一次場次的計分標準，不回到程式預設值。
+    const previous = stored.length ? null : all.filter(({row}) => row[1] === event && String(row[0]) < date && row[4] && row[5])
+      .sort((a,b) => String(a.row[0]) < String(b.row[0]) ? -1 : 1).pop()?.row;
     const first = stored[0]?.row;
     const revision = first?.[16] || '';
     const confirmed = first?.[15] === '已確認';
@@ -1045,8 +1048,9 @@ function workstationExam_(request, props) {
     })) : groups.filter(person=>names.has(person.name) && (event==='sprint')===(person.group==='短距離'));
     const start = request.start ?? first?.[2] ?? date;
     const end = request.end ?? first?.[3] ?? date;
-    const target = request.target ?? first?.[4] ?? (event==='sprint'?3500:63000);
-    const step = request.step ?? first?.[5] ?? (event==='sprint'?10:500);
+    const target = request.target ?? first?.[4] ?? previous?.[4] ?? (event==='sprint'?3500:63000);
+    const step = request.step ?? first?.[5] ?? previous?.[5] ?? (event==='sprint'?10:500);
+    const rulesFrom = !first && previous && request.target === undefined ? String(previous[0]) : '';
     if (![start,end].every(workstationValidDate_) || start>end ||
         ![target,step].every(n=>Number.isSafeInteger(n)&&n>0&&n<=8640000)) return {error:'exam_invalid'};
     if (writing && (!eligible.length || !Array.isArray(request.entries) || request.entries.length!==eligible.length)) return {error:'exam_invalid'};
@@ -1083,7 +1087,7 @@ function workstationExam_(request, props) {
       const total = score===null||score==='' ? null : Math.max(0,score-deduction);
       rows.push({name:person.name,group:person.group,status,time,note,score,deduction,total,details,issues});
     }
-    if (!writing) return {date,event,start,end,target,step,revision,confirmed,rows,other,missing};
+    if (!writing) return {date,event,start,end,target,step,revision,confirmed,rows,other,missing,rulesFrom};
     if (request.confirm && rows.some(row=>row.issues.length)) return {error:'exam_pending'};
     if (request.confirm && !rows.some(row=>row.status==='有效')) return {error:'exam_invalid'};
     if (!sheet) {
