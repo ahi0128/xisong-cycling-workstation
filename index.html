@@ -272,7 +272,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <button type="submit" class="primary">送出差勤申請</button>
 </form>
 <div id="briefLeaveMine" hidden><h4>我的申請</h4><div id="briefLeaveOwnRows"></div></div>
-<div id="briefLeaveBoard" hidden><h4>隊員差勤交接</h4><label>查看日期<input id="briefLeaveDate" type="date" required></label><p>依請假日期查看申請。正式申請會在這裡顯示審核狀態。</p><div id="briefLeaveBoardRows"></div></div>
+<div id="briefLeaveBoard" hidden><h4>隊員差勤交接</h4><label>查看日期<input id="briefLeaveDate" type="date" required></label><p>依請假日期查看申請。這裡只顯示待確認的申請。</p><div id="briefLeaveBoardRows"></div></div>
 <p id="briefLeaveStatus" role="status"></p>
 </section>
 <p>通知對象會標在留言上。請假留言供交接參考，正式請假請使用「差勤申請」。</p><button id="briefRefresh" type="button">重新整理留言</button>
@@ -1841,7 +1841,7 @@ async function refreshBriefLeave(){
  ]);
  if(load!==briefLeaveLoad||!role.active())return;
  if(mine.status==='fulfilled'&&mine.value)renderBriefLeaveRows($('briefLeaveOwnRows'),mine.value.rows,'self');
- if(team.status==='fulfilled'&&team.value)renderBriefLeaveRows($('briefLeaveBoardRows'),team.value.rows,role.can('leave.review')?'review':'board');
+ if(team.status==='fulfilled'&&team.value)renderBriefLeaveRows($('briefLeaveBoardRows'),team.value.rows.filter(row=>row.status==='待確認'),role.can('leave.review')?'review':'board');
  for(const [result,id] of [[mine,'briefLeaveOwnRows'],[team,'briefLeaveBoardRows']]){
   if(result.status==='rejected'){$(id).textContent=result.reason.message;}
  }
