@@ -183,6 +183,11 @@ function workstationSheet_(book, name, headers) {
   return sheet;
 }
 
+// 週六團練 only happens on Saturdays.
+function workstationPeriodFitsDate_(date, period) {
+  return period !== '週六團練' || new Date(date + 'T00:00:00Z').getUTCDay() === 6;
+}
+
 function workstationValidDate_(date) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const time = Date.parse(date);
@@ -496,7 +501,8 @@ function workstationLeave_(request, profile, book, today) {
   const name = profile.name.trim();
   const readSelf = action === 'leave.read';
   const board = action === 'leave.board';
-  if (board && !workstationValidDate_(request.date)) return {error:'invalid_period'};
+  const pendingOnly = board && request.pending === true;
+  if (board && !pendingOnly && !workstationValidDate_(request.date)) return {error:'invalid_period'};
   if ((readSelf || action === 'leave.submit') && !name) return {error:'leave_identity'};
   const sheetName = '隊員差勤申請';
   const existing = () => book.getSheetByName(sheetName) &&
@@ -505,7 +511,7 @@ function workstationLeave_(request, profile, book, today) {
     const sheet = existing();
     const rows = sheet ? sheet.getDataRange().getDisplayValues().slice(1) : [];
     return {name:readSelf ? name : '', rows:rows.filter(row => readSelf ? row[1] === name :
-      row[2] === request.date && ['待確認','已確認'].includes(row[6]))
+      pendingOnly ? row[6] === '待確認' : row[2] === request.date && ['待確認','已確認'].includes(row[6]))
       .reverse().map(([id, student, date, period, kind, reason, status]) =>
         ({id,student,date,period,kind,status,...(profile.level === 3 ? {reason} : {})}))};
   }
@@ -513,7 +519,8 @@ function workstationLeave_(request, profile, book, today) {
     let sheet = existing();
     if (action === 'leave.submit') {
       if (!workstationValidDate_(request.date) || request.date < today ||
-          !WORKSTATION_SESSIONS.includes(request.period) || !WORKSTATION_LEAVE_TYPES.includes(request.kind) ||
+          !WORKSTATION_SESSIONS.includes(request.period) || !workstationPeriodFitsDate_(request.date, request.period) ||
+          !WORKSTATION_LEAVE_TYPES.includes(request.kind) ||
           typeof request.reason !== 'string' || request.reason.length > 200) return {error:'invalid_period'};
       const directory = workstationSheet_(book, '車隊通訊錄', ['姓名']);
       if (directory.getDataRange().getDisplayValues().slice(1).filter(row => row[0].trim() === name).length !== 1)

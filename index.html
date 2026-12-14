@@ -5,9 +5,39 @@
 <title>西松高中自由車隊｜帳務與賽事管理工作站</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#e1ecff;color:#142547;font:1rem system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:1rem}header,section{padding:1rem 1.25rem;border-radius:14px;margin-bottom:1rem;background:white}header{background:#10265e;color:white;border-left:8px solid #53adff;padding:1.15rem 1.25rem}h1,h2{margin:.3rem 0 .8rem}label{display:inline-grid;gap:.25rem;margin:.25rem .5rem .25rem 0}button,input,select{font:inherit;padding:.45rem;border:1px solid #7d9595;border-radius:6px}button{background:#f2f6fc;color:#182c49;border-color:#9aacc6;cursor:pointer}button[aria-pressed=true],.primary{background:#164bb8;border-color:#164bb8;color:white;font-weight:600}#days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.25rem;text-align:center}#days button{min-height:2.4rem;padding:.15rem}#totals{line-height:1.8}.row{padding:.75rem 0;border-top:1px solid #c8d6d6}.row strong{display:block;margin-bottom:.35rem;overflow-wrap:anywhere}.row button{margin:.2rem}#status{min-height:1.4em}#backup{margin:.3rem 0}
-#workstationNav:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-bottom:1rem}
-#workstationNav button,#workstationNav a{min-height:2.75rem;padding:.55rem .7rem}
-#workstationNav a{display:inline-flex;align-items:center;margin-inline-start:auto;color:#214c92;white-space:nowrap}
+#workstationNav:not([hidden]){display:flex;flex-wrap:wrap;align-items:stretch;gap:.5rem .6rem;margin-bottom:1rem}
+.nav-group{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;padding:.35rem .45rem;background:#fff;border:1px solid #cddaf0;border-radius:12px}
+.nav-group:not(:has(>button:not([hidden]))){display:none}
+.nav-label{font-size:.78rem;font-weight:700;color:#4a5f82;padding:0 .2rem;letter-spacing:.08em}
+#workstationNav button{min-height:2.6rem;padding:.45rem .7rem}
+section{box-shadow:0 1px 3px #10265e14}
+.summary-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin:.9rem 0 .6rem}
+.summary-tiles>div{background:#f3f7fd;border:1px solid #d6e2f3;border-radius:10px;padding:.5rem .7rem;min-width:0}
+.summary-tiles span{display:block;font-size:.8rem;color:#4a5f82}
+.summary-tiles strong{font-size:1.15rem;overflow-wrap:anywhere}
+.summary-tiles .neg{color:#991b1b}
+.sync-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;padding:.55rem .7rem;border:1px solid #d6e2f3;border-radius:10px;background:#fbfdff}
+.sync-bar[hidden]{display:none}.sync-bar form{display:contents}.sync-bar label{margin:0}
+.sync-badge{font-weight:700;border-radius:999px;padding:.15rem .7rem;background:#eef2f7;color:#41546a}
+.sync-badge[data-state=ok]{background:#dcfce7;color:#166534}
+.sync-badge[data-state=diff]{background:#fee2e2;color:#991b1b}
+.sync-badge[data-state=missing]{background:#fff4de;color:#7a4b00}
+#ledger h3{margin:1rem 0 .5rem}
+.home-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.5rem}
+.home-head p{margin:0;color:#5b6b7b;font-size:.9rem}
+.home-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:.75rem;margin-top:.6rem}
+.home-card{border:1px solid #d6e2f3;border-radius:12px;padding:.75rem .9rem;background:#fbfdff;min-width:0}
+.home-card[hidden]{display:none}
+.home-card h3{margin:0;font-size:1rem}
+.home-count{font-size:1.55rem;font-weight:700;margin:.15rem 0 .35rem}
+.home-card[data-level=warn] .home-count{color:#991b1b}
+.home-card[data-level=ok] .home-count{color:#166534}
+.home-item{border-top:1px solid #e2e9f2;padding:.45rem 0;overflow-wrap:anywhere}
+.home-item small{display:block;color:#5b6b7b}
+.home-item .stale{color:#991b1b;font-weight:700}
+.home-item button{margin:.3rem .3rem 0 0;min-height:2.3rem}
+.home-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
+.home-note{font-size:.85rem;color:#5b6b7b;margin:.3rem 0}
 .site-label{margin:0 0 .35rem;color:#bfe0ff;font-size:.85rem;font-weight:700}
 header h1{font-size:clamp(1.35rem,3vw,2rem);line-height:1.25}
 .header-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .9rem}
@@ -15,7 +45,7 @@ header h1{font-size:clamp(1.35rem,3vw,2rem);line-height:1.25}
 #ledgerSource{margin:.65rem 0 0}
 button:focus-visible,a:focus-visible{outline:2px solid #376ed0;outline-offset:3px}
 header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
-@media(max-width:540px){#workstationNav a{margin-inline-start:0}main{padding:.65rem}header,section{padding-inline:.9rem}}#raceList{overflow:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.6rem;border-bottom:1px solid #c8d6d6;vertical-align:top}td a{display:block;white-space:nowrap}.ledger-actions{display:flex;flex-wrap:wrap;gap:.6rem}.ledger-actions button{margin:0}.ledger-tools details,.ledger-tools #publishPanel{border-top:1px solid #c8d6d6;padding-top:.8rem;margin-top:.8rem}.ledger-tools summary{cursor:pointer;font-weight:600}.ledger-tools input{max-width:100%}.ledger-tools label{max-width:100%} #toolStatus:not([hidden]){padding:.55rem .75rem;background:#edf3f3;border-radius:6px}#tokenField[hidden]{display:none}#tokenField{width:min(100%,24rem)}#publishToken{width:100%}.ledger-advanced>summary{cursor:pointer;padding:.8rem 0} .receipt-fields{margin:.5rem 0 .75rem;min-width:0}.receipt-fields label{max-width:100%;min-width:0;margin-right:0}.receipt-fields input{box-sizing:border-box;max-width:100%;min-width:0}.receipt-fields input[type=file]{width:min(100%,32rem)}.receipt-fields summary{cursor:pointer;margin:.4rem 0} [data-result=success],[data-result=error]{display:block;width:fit-content;max-width:100%;padding:.4rem .6rem;border-radius:6px;font-weight:700;overflow-wrap:anywhere}[data-result=success]{color:#166534;background:#dcfce7}[data-result=error]{color:#991b1b;background:#fee2e2}.ledger-income strong{color:#166534}.ledger-expense strong{color:#991b1b}.dues-paid,.dues-unpaid{padding-inline:.65rem;font-weight:700}.dues-paid{background:#dcfce7;color:#166534}.dues-unpaid{background:#fee2e2;color:#991b1b}#equipmentForm,.equipment-heading,.equipment-row{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}
+@media(max-width:540px){.summary-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:.65rem}header,section{padding-inline:.9rem}}#raceList{overflow:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.6rem;border-bottom:1px solid #c8d6d6;vertical-align:top}td a{display:block;white-space:nowrap}.ledger-actions{display:flex;flex-wrap:wrap;gap:.6rem}.ledger-actions button{margin:0}.ledger-tools details,.ledger-tools #publishPanel{border-top:1px solid #c8d6d6;padding-top:.8rem;margin-top:.8rem}.ledger-tools summary{cursor:pointer;font-weight:600}.ledger-tools input{max-width:100%}.ledger-tools label{max-width:100%} #toolStatus:not([hidden]){padding:.55rem .75rem;background:#edf3f3;border-radius:6px}#tokenField[hidden]{display:none}#tokenField{width:min(100%,24rem)}#publishToken{width:100%}.ledger-advanced>summary{cursor:pointer;padding:.8rem 0} .receipt-fields{margin:.5rem 0 .75rem;min-width:0}.receipt-fields label{max-width:100%;min-width:0;margin-right:0}.receipt-fields input{box-sizing:border-box;max-width:100%;min-width:0}.receipt-fields input[type=file]{width:min(100%,32rem)}.receipt-fields summary{cursor:pointer;margin:.4rem 0} [data-result=success],[data-result=error]{display:block;width:fit-content;max-width:100%;padding:.4rem .6rem;border-radius:6px;font-weight:700;overflow-wrap:anywhere}[data-result=success]{color:#166534;background:#dcfce7}[data-result=error]{color:#991b1b;background:#fee2e2}.ledger-income strong{color:#166534}.ledger-expense strong{color:#991b1b}.dues-paid,.dues-unpaid{padding-inline:.65rem;font-weight:700}.dues-paid{background:#dcfce7;color:#166534}.dues-unpaid{background:#fee2e2;color:#991b1b}#equipmentForm,.equipment-heading,.equipment-row{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem}
 #equipmentForm{align-items:end}#equipmentForm label{margin:0;max-width:100%}#equipmentForm input{max-width:100%}
 .equipment-heading{justify-content:space-between;margin-top:1.2rem}
 .equipment-row>div{flex:1;min-width:min(12rem,100%);overflow-wrap:anywhere}
@@ -39,7 +69,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 </style>
 <main>
 <header><p class="site-label">管理工作站</p><h1>西松高中自由車隊｜帳務與賽事管理工作站</h1>
-<div class="header-actions"><button type="button" id="openFinanceReview" hidden>帳務送審／審核</button><button type="button" id="roleLogin" class="primary" hidden>使用 Google 帳號登入工作站</button><button type="button" id="loadCloud" hidden>教練｜連線正式帳簿</button><a href="https://docs.google.com/spreadsheets/d/1oKpiOXH6U_5lv7bbhmL0_SWyb2ifmWZGt4aAZkL1eA8/edit?usp=drivesdk" target="_blank" rel="noopener noreferrer">開啟正式雲端帳本</a></div>
+<div class="header-actions"><button type="button" id="openFinanceReview" hidden>帳務送審／審核</button><button type="button" id="roleLogin" class="primary" hidden>使用 Google 帳號登入工作站</button><button type="button" id="loadCloud" hidden>教練｜連線正式帳簿</button><a href="https://docs.google.com/spreadsheets/d/1oKpiOXH6U_5lv7bbhmL0_SWyb2ifmWZGt4aAZkL1eA8/edit?usp=drivesdk" target="_blank" rel="noopener noreferrer">開啟正式雲端帳本</a><a href="https://ahi0128.github.io/xisong-cycling-parent/" target="_blank" rel="noopener noreferrer">家長頁</a></div>
 <p id="ledgerSource" role="status">請使用 Google 帳號登入工作站。</p>
 </header>
 <section id="financeReview" hidden aria-labelledby="financeRole">
@@ -58,14 +88,40 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <p id="financeReviewStatus" role="status"></p>
 <div id="financeItems"></div>
 </section>
-<nav id="workstationNav" aria-label="工作站功能"><button data-view="ledger" hidden aria-pressed="true">收支帳本</button> <button data-view="dues" hidden aria-pressed="false">隊費繳納</button> <button data-view="contacts" hidden aria-pressed="false">通訊錄</button> <button data-view="exams" hidden aria-pressed="false">術科成績</button> <button data-view="attendance" hidden aria-pressed="false">差勤</button> <button data-view="equipment" hidden aria-pressed="false">器材借用</button> <button data-view="team" aria-pressed="false">車隊參賽</button> <button data-view="domestic" aria-pressed="false">國內賽事</button> <button data-view="international" aria-pressed="false">國際賽事</button> <a href="https://ahi0128.github.io/xisong-cycling-parent/#monthly-reports">家長月報</a> <button id="openBrief" type="button" hidden>今日交接</button> <button id="openWeeklyReport" type="button" hidden>我的週報</button> <button id="openExamSelf" type="button" hidden>我的術科成績</button> <button id="openAlerts" type="button" hidden>選手警訊</button> <button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></nav>
+<nav id="workstationNav" aria-label="工作站功能">
+<div class="nav-group"><button data-view="home" hidden aria-pressed="false">待辦總覽</button></div>
+<div class="nav-group" role="group" aria-label="帳務"><span class="nav-label">帳務</span><button data-view="ledger" hidden aria-pressed="true">收支帳本</button><button data-view="dues" hidden aria-pressed="false">隊費繳納</button></div>
+<div class="nav-group" role="group" aria-label="隊務"><span class="nav-label">隊務</span><button id="openBrief" type="button" hidden>今日交接</button><button data-view="attendance" hidden aria-pressed="false">差勤</button><button data-view="contacts" hidden aria-pressed="false">通訊錄</button><button data-view="equipment" hidden aria-pressed="false">器材借用</button><button data-view="exams" hidden aria-pressed="false">術科成績</button><button id="openExamSelf" type="button" hidden>我的術科成績</button></div>
+<div class="nav-group" role="group" aria-label="訓練"><span class="nav-label">訓練</span><button id="openWeeklyReport" type="button" hidden>我的週報</button><button id="openAlerts" type="button" hidden>選手警訊</button><button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></div>
+<div class="nav-group" role="group" aria-label="賽事"><span class="nav-label">賽事</span><button data-view="team" aria-pressed="false">車隊參賽</button><button data-view="domestic" aria-pressed="false">國內賽事</button><button data-view="international" aria-pressed="false">國際賽事</button></div>
+</nav>
+<section id="home" hidden aria-labelledby="homeTitle">
+<div class="home-head"><h2 id="homeTitle">待辦總覽</h2><p id="homeUpdated" role="status"></p></div>
+<div class="home-grid">
+<article class="home-card" id="homeLeave" hidden><h3>待審請假</h3><p class="home-count"></p><div class="home-list"></div></article>
+<article class="home-card" id="homeAlerts" hidden><h3>選手警訊</h3><p class="home-count"></p><div class="home-list"></div><div class="home-actions"><button type="button" data-open="openAlerts">開啟選手警訊</button></div></article>
+<article class="home-card" id="homeReport" hidden><h3>家長月報同步</h3><div class="home-list"></div></article>
+<article class="home-card" id="homeDues" hidden><h3>本月隊費</h3><p class="home-count"></p><div class="home-list"></div><div class="home-actions"><button type="button" data-goto="dues">前往隊費繳納</button></div></article>
+<article class="home-card" id="homeWeekly" hidden><h3>選手週報</h3><p class="home-count"></p><div class="home-list"></div><div class="home-actions"><button type="button" data-open="openWeeklyCoach">開啟發布選手週報</button></div></article>
+</div>
+<p class="home-actions"><button type="button" id="homeRefresh">重新整理</button></p>
+</section>
 <div id="ledger" hidden>
 <section>
-<h2>選擇日期</h2><label>年份<input id="year" type="number" min="1900" max="9999" required></label><label>月份<select id="month"></select></label>
-<div id="days" aria-label="月曆"></div><p id="totals"></p><details id="annualTotals" hidden><summary>查看年度合計</summary><p id="annual"></p></details>
+<h2>收支帳本</h2><label>年份<input id="year" type="number" min="1900" max="9999" required></label><label>月份<select id="month"></select></label>
+<div id="totals" class="summary-tiles" aria-live="polite"></div>
+<div class="sync-bar" id="syncBar" hidden>
+<span id="syncState" class="sync-badge">比對中…</span>
+<form id="publish"><label id="tokenField">GitHub 發布權杖<input id="publishToken" type="password" autocomplete="off" spellcheck="false"></label></form>
+<button type="submit" form="publish" id="openPublish" class="primary">發布此月到家長頁</button>
+</div>
+<p id="publishStatus" role="status"></p>
+<details id="annualTotals" hidden><summary>查看年度合計</summary><p id="annual"></p></details>
+<h3>選擇日期</h3>
+<div id="days" aria-label="月曆"></div>
 </section>
 <section><h2 id="entryTitle">新增收支</h2>
-<p>新增收支會寫入正式雲端帳簿。首次儲存時請選擇有帳簿編輯權限的 Google 帳號。此分頁已設定發布權杖時，儲存也會更新家長月報（含用途與公開備註）。</p><script src="https://accounts.google.com/gsi/client" async></script>
+<p>新增收支會寫入正式雲端帳簿，儲存後自動更新家長月報（含用途與公開備註，內部備註不公開）。首次儲存時請選擇有帳簿編輯權限的 Google 帳號。</p><script src="https://accounts.google.com/gsi/client" async></script>
 
 <form id="entry">
 <label>日期<input id="date" type="date" required></label>
@@ -85,22 +141,16 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 </form>
 <p id="status" role="status"></p><h2 id="dayTitle"></h2><div id="records"></div>
 </section>
-<details class="ledger-advanced"><summary>發布設定與備援</summary>
-<p><a href="https://script.google.com/macros/s/AKfycbzEgFoLSZ_XTZu21MLVSWYBLrnv5A59HZbPhDS3Vzn3rkyTPOA2AZA0BDHQepdeKoFdQQ/exec" target="_blank" rel="noopener noreferrer">開啟現有雲端登記入口</a></p>
-<section class="ledger-tools"><h2>家長月報發布</h2>
-<div class="ledger-actions">
-<button type="submit" form="publish" id="openPublish" class="primary">重新發布所選月份</button>
-</div>
-<p>重新發布會讀取正式帳簿，可用於家長頁未更新時。</p>
+<details class="ledger-advanced"><summary>進階：權杖發布、舊帳本與離線工具</summary>
+<section class="ledger-tools"><h2>進階工具</h2>
+<p>平常用不到這裡。教練與助理教練登入後，入帳和發布家長月報都會經過工作站後端，不需要權杖。</p>
+<p><a href="https://script.google.com/macros/s/AKfycbzEgFoLSZ_XTZu21MLVSWYBLrnv5A59HZbPhDS3Vzn3rkyTPOA2AZA0BDHQepdeKoFdQQ/exec" target="_blank" rel="noopener noreferrer">開啟舊版雲端登記入口</a></p>
 <div id="autoBar" hidden><p id="autoStatus" role="status"></p><button type="button" id="stopAuto">停止自動同步</button></div>
 <p id="toolStatus" role="status" hidden></p>
 <div id="publishPanel">
 <h3 id="publishHeading">發布月報到家長頁</h3>
 <p id="publishPreview"></p><p id="publicDetails"></p>
-<form id="publish"><label id="tokenField">GitHub 發布權杖<input id="publishToken" type="password" autocomplete="off" spellcheck="false"></label></form>
-
 <p id="tokenStatus" role="status"></p><button id="forgetToken" type="button" hidden>清除本分頁權杖</button>
-<p id="publishStatus" role="status"></p>
 <details><summary>如何取得發布權杖？</summary>
 <p>在 GitHub 建立細粒度權杖，選擇 <code>xisong-cycling-parent</code>，並將 <strong>Contents</strong> 設為 <strong>Read and write</strong>。同一個分頁貼一次即可重複使用。重新整理或關閉分頁後，須重新輸入。</p>
 <p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">到 GitHub 建立發布權杖</a></p>
@@ -324,10 +374,11 @@ function totals(prefix){
  const ledger=showingLocalLedger?state:cloudLedger;
  let opening=ledger?.opening??0, income=0, expense=0;
  for(const row of ledger?.rows??[]){
-  if(row.date.startsWith(prefix)) {
+  const rowMonth=reportMonth(row.date,row.title);
+  if(rowMonth.startsWith(prefix)) {
    if(row.kind==='income')income+=row.amount;
    else expense+=row.amount;
-  }else if(row.date.slice(0,prefix.length)<prefix){
+  }else if(rowMonth.slice(0,prefix.length)<prefix){
    opening+=row.kind==='income'?row.amount:-row.amount;
   }
  }
@@ -379,7 +430,9 @@ function render(){
   node.setAttribute('aria-pressed',String(target===date));
   $('days').append(node);
  }
- $('totals').textContent=ledger?key+' ｜ '+describe(totals(key)):'';
+ renderTotals(ledger&&totals(key));
+ $('openPublish').textContent='發布 '+key+' 到家長頁';
+ updateSync();
  $('annualTotals').hidden=!ledger;
  $('publishHeading').textContent='發布 '+key+' 月報';
  $('publishPreview').textContent='發布前會從正式帳簿讀取最新資料並顯示金額供確認。';
@@ -432,6 +485,57 @@ function render(){
   $('records').append(item);
  }
  if(!$('records').children.length)$('records').textContent=ledger?'當日尚無紀錄。':'連線後會顯示當日正式收支明細。';
+}
+function renderTotals(value){
+ const box=$('totals');
+ box.replaceChildren();
+ if(!value)return;
+ for(const [label,amount] of [['期初餘額',value.opening],['收入',value.income],['支出',value.expense],['期末餘額',value.closing]]){
+  const tile=document.createElement('div');
+  const name=document.createElement('span');name.textContent=label;
+  const figure=document.createElement('strong');figure.textContent=money(amount);
+  if(amount<0)figure.className='neg';
+  tile.append(name,figure);box.append(tile);
+ }
+}
+// Compare the ledger with what the parent page currently shows.
+const parentSummarySources=[
+ ['https://api.github.com/repos/ahi0128/xisong-cycling-parent/contents/ledger-summary.json?ref=main',{Accept:'application/vnd.github.raw+json'}],
+ ['https://ahi0128.github.io/xisong-cycling-parent/ledger-summary.json',{}]
+];
+let publishedReports, publishedLoad;
+function refreshPublished(){
+ publishedLoad=(async()=>{
+  for(const [url,headers] of parentSummarySources){
+   try{
+    const response=await fetch(url,{headers,cache:'no-store'});
+    if(!response.ok)continue;
+    const reports=(await response.json()).reports;
+    if(Array.isArray(reports)){publishedReports=reports;return reports}
+   }catch{}
+  }
+  publishedReports=null;
+  return null;
+ })();
+ return publishedLoad;
+}
+function syncState(month){
+ if(!cloudLedger)return null;
+ if(publishedReports===undefined)return {state:'',text:'比對家長頁中…'};
+ if(publishedReports===null)return {state:'',text:'暫時無法讀取家長頁'};
+ const {values,details}=buildCloudMonth(cloudLedger.rows,month,cloudLedger.opening);
+ const report=publishedReports.find(item=>item.month===month);
+ if(!report)return details.length?{state:'missing',text:'家長頁尚未發布此月'}:{state:'',text:'此月沒有收支'};
+ const same=summaryKeys.every(key=>Math.round(report[key]*100)===values[key])&&(report.details||[]).length===details.length;
+ return same?{state:'ok',text:'家長頁已同步'}:{state:'diff',text:'數字與帳本不同，需重新發布'};
+}
+function updateSync(){
+ const bar=$('syncBar');
+ bar.hidden=!cloudLedger||showingLocalLedger;
+ const result=syncState(monthKey());
+ if(!result)return;
+ $('syncState').textContent=result.text;
+ $('syncState').dataset.state=result.state;
 }
 function readReceipt(file){
  return new Promise((resolve,reject)=>{
@@ -1079,6 +1183,7 @@ async function switchView(view){
  for(const control of document.querySelectorAll('[data-view]')){
   control.setAttribute('aria-pressed',String(control.dataset.view===view));
  }
+ $('home').hidden=view!=='home';
  $('ledger').hidden=view!=='ledger';
  $('dues').hidden=view!=='dues';
  $('equipment').hidden=view!=='equipment';
@@ -1086,6 +1191,7 @@ async function switchView(view){
  $('attendance').hidden=view!=='attendance';
  $('contacts').hidden=view!=='contacts';
  $('races').hidden=!Object.hasOwn(raceViews,view);
+ if(view==='home'){await loadHome();return}
  if(view==='exams'){if(!$('exams').hidden)$('exams').dispatchEvent(new Event('workstation-exams-open'));return}
  if(view==='contacts'){await loadContacts();return}
  if(view==='attendance'){await loadAttendance();return}
@@ -1168,7 +1274,7 @@ let rememberedToken='';
 function rememberToken(token){
  rememberedToken=token;
  $('forgetToken').hidden=!token;
- $('tokenField').hidden=Boolean(token);
+ $('tokenField').hidden=Boolean(token)||canPublishFromWorkstation();
  $('tokenStatus').textContent=token?'此分頁已記住權杖，下次可直接發布。':'要發布家長月報，請在上方貼上 GitHub 發布權杖。平常登記收支不需要權杖。';
 }
 let autoSession=null;
@@ -1303,10 +1409,16 @@ async function publishMonth(token,month,values,details,{fromCloud=false}={}){
 function canPublishFromWorkstation(){
  return Boolean(window.workstationRole?.can('report.publish'));
 }
+document.addEventListener('workstation-role-changed',()=>{
+ const backend=canPublishFromWorkstation();
+ $('tokenField').hidden=backend||Boolean(rememberedToken);
+ $('tokenStatus').hidden=backend;
+});
 async function publishOfficialMonth(month, values, details){
  if(canPublishFromWorkstation()){
   const result=await window.workstationRole.request('report.publish',{month});
   if(!result.published?.includes(month))throw new Error('家長月報待發布。');
+  refreshPublished().then(updateSync);
   return true;
  }
  const token=$('publishToken').value.trim()||rememberedToken;
@@ -1314,6 +1426,7 @@ async function publishOfficialMonth(month, values, details){
  await publishMonth(token,month,values,details,{fromCloud:true});
  rememberToken(token);
  $('publishToken').value='';
+ refreshPublished().then(updateSync);
  return true;
 }
 const duesRateKey='xisong.monthly-dues.v1';
@@ -1893,8 +2006,14 @@ async function changeBriefLeave(action,fields,item){
  finally{briefLeaveBusy=false;submit.disabled=false;controls.forEach(control=>control.disabled=false)}
 }
 $('briefLeaveDate').onchange=()=>refreshBriefLeave();
+const weekdayOf=date=>new Date(date+'T00:00:00Z').getUTCDay();
 briefLeaveForm.onsubmit=event=>{
  event.preventDefault();
+ const {date,period}=Object.fromEntries(new FormData(briefLeaveForm));
+ if(period==='週六團練'&&weekdayOf(date)!==6){
+  $('briefLeaveStatus').textContent='「週六團練」只能選星期六的日期，請確認日期或時段。';
+  return;
+ }
  return changeBriefLeave('leave.submit',Object.fromEntries(new FormData(briefLeaveForm)));
 };
 
@@ -1937,6 +2056,138 @@ briefForm.onsubmit=event=>{
  });
 };
 
+// 待辦總覽（教練、助理教練）：集中顯示需要處理的事。
+let homeLoad=0;
+const weekdayNames='日一二三四五六';
+function homeEl(tag,text,className){
+ const node=document.createElement(tag);
+ if(text!==undefined)node.textContent=text;
+ if(className)node.className=className;
+ return node;
+}
+function homeCard(id,{count,level,items=[],note}){
+ const card=$(id);
+ card.hidden=false;
+ if(level)card.dataset.level=level;else delete card.dataset.level;
+ const counter=card.querySelector('.home-count');
+ if(counter)counter.textContent=count??'';
+ const list=card.querySelector('.home-list');
+ list.replaceChildren(...items);
+ if(note)list.prepend(homeEl('p',note,'home-note'));
+}
+function homeFailed(id,result){
+ homeCard(id,{count:'—',items:[],note:'無法載入：'+(result.reason?.message||'請重新整理。')});
+}
+function renderHomeLeave(rows,note){
+ const pending=rows.filter(row=>row.status==='待確認'&&!reviewedBriefLeaveIds.has(row.id))
+  .sort((a,b)=>a.date.localeCompare(b.date)||a.period.localeCompare(b.period));
+ const items=pending.map(row=>{
+  const item=homeEl('div',undefined,'home-item');
+  const stale=row.date<today;
+  item.append(homeEl('strong',row.student+'｜'+row.kind),
+   homeEl('small',row.date.slice(5).replace('-','/')+'（'+weekdayNames[weekdayOf(row.date)]+'）'+row.period+(row.reason?'｜'+row.reason:'')));
+  if(stale)item.append(homeEl('small','日期已過，仍待處理','stale'));
+  if(window.workstationRole.can('leave.review'))for(const [decision,label] of [['approve','確認'],['reject','退回']]){
+   item.append(button(label,()=>reviewHomeLeave(row,decision,item)));
+  }
+  return item;
+ });
+ homeCard('homeLeave',{count:pending.length+' 筆',level:pending.some(row=>row.date<today)?'warn':pending.length?'':'ok',items,note:note||(pending.length?'':'目前沒有待審的請假。')});
+}
+async function reviewHomeLeave(row,decision,item){
+ const controls=[...item.querySelectorAll('button')];
+ controls.forEach(control=>control.disabled=true);
+ try{
+  const result=await window.workstationRole.request('leave.review',{id:row.id,decision});
+  if(result.saved!==1)throw new Error('未能確認儲存結果，請重新整理。');
+  reviewedBriefLeaveIds.add(row.id);
+  item.remove();
+  const left=$('homeLeave').querySelectorAll('.home-item').length;
+  $('homeLeave').querySelector('.home-count').textContent=left+' 筆';
+  if(!left){$('homeLeave').dataset.level='ok';$('homeLeave').querySelector('.home-list').replaceChildren(homeEl('p','目前沒有待審的請假。','home-note'))}
+ }catch(error){
+  item.append(homeEl('small',error.message,'stale'));
+  controls.forEach(control=>control.disabled=false);
+ }
+}
+function renderHomeReport(){
+ const current=today.slice(0,7);
+ const [y,m]=current.split('-').map(Number);
+ const previous=m===1?(y-1)+'-12':y+'-'+pad(m-1);
+ const items=[previous,current].map(month=>{
+  const result=syncState(month)||{state:'',text:'尚未載入帳本'};
+  const item=homeEl('div',undefined,'home-item');
+  const badge=homeEl('span',result.text,'sync-badge');
+  badge.dataset.state=result.state;
+  item.append(homeEl('strong',month+' '),badge);
+  if(['diff','missing'].includes(result.state))item.append(homeEl('br'),button('前往發布 '+month,()=>{
+   reset(month===current?today:month+'-01');
+   render();
+   document.querySelector('[data-view=ledger]').click();
+  }));
+  return item;
+ });
+ homeCard('homeReport',{items,level:items.some(item=>['diff','missing'].includes(item.querySelector('.sync-badge').dataset.state))?'warn':''});
+}
+function renderHomeDues(cloud){
+ const month=today.slice(0,7);
+ const names=[...new Set(cloud.roster.slice(1).map(row=>String(row?.[0]??'').trim()).filter(Boolean))];
+ const paid=new Set(parseDuesPayments(cloud.payments).filter(item=>item.month===month&&item.status==='已繳').map(item=>item.name));
+ const unpaid=names.filter(name=>!paid.has(name));
+ homeCard('homeDues',{count:'已繳 '+names.filter(name=>paid.has(name)).length+' / '+names.length+' 人',level:unpaid.length?'':'ok',
+  items:unpaid.length?[homeEl('p','未繳：'+unpaid.join('、'),'home-item')]:[],note:month+'，依隊費固定名單計算。'});
+}
+function renderHomeAlerts(result){
+ const open=(result.alerts||[]).filter(item=>item.status!=='已處理');
+ const items=open.slice(0,4).map(item=>{
+  const line=homeEl('div',undefined,'home-item');
+  line.append(homeEl('strong',(item.level==='high'?'優先｜':'留意｜')+(item.name||item.athleteId)),homeEl('small',item.date+'｜'+item.reason));
+  return line;
+ });
+ homeCard('homeAlerts',{count:open.length+' 則未處理',level:open.some(item=>item.level==='high')?'warn':open.length?'':'ok',items,
+  note:open.length>4?'另有 '+(open.length-4)+' 則，請開啟選手警訊查看。':open.length?'':'近 7 天沒有需要立即留意的選手。'});
+}
+function renderHomeWeekly(result){
+ const rows=result.rows||[];
+ const ready=rows.filter(row=>row.status==='ready').length;
+ const done=rows.filter(row=>row.status==='已發布').length;
+ const pending=rows.length-ready-done;
+ homeCard('homeWeekly',{count:rows.length?'已發布 '+done+' / '+rows.length+' 人':'—',level:ready||pending?'':rows.length?'ok':'',
+  items:[ready&&homeEl('p','待發布 '+ready+' 人','home-item'),pending&&homeEl('p','名單待處理 '+pending+' 人','home-item')].filter(Boolean),
+  note:result.weekEnd?'週次：'+result.weekEnd:'目前沒有每週草稿。'});
+}
+async function loadHome(){
+ const role=window.workstationRole;
+ if(!role?.active())return;
+ const load=++homeLoad;
+ $('homeUpdated').textContent='更新中…';
+ const ask=(action,fields={})=>role.can(action)?role.request(action,fields):Promise.resolve(null);
+ const [leave,alerts,dues,weekly,ledger]=await Promise.allSettled([
+  ask('leave.board',{pending:true}),ask('alerts.read'),ask('dues.read'),ask('weekly.preview'),
+  role.can('ledger.read')?Promise.all([cloudLedger||loadCloudLedger(),publishedLoad||refreshPublished()]):Promise.resolve(null)
+ ]);
+ if(load!==homeLoad)return;
+ const settle=(id,result,draw)=>{
+  if(result.status==='rejected'){homeFailed(id,result);return}
+  if(!result.value)return;
+  try{draw(result.value)}catch(reason){homeFailed(id,{reason})}
+ };
+ if(leave.status==='fulfilled'&&leave.value)settle('homeLeave',leave,value=>renderHomeLeave(value.rows));
+ else if(leave.status==='rejected'){
+  // Older backend: only per-date boards are available.
+  try{renderHomeLeave((await ask('leave.board',{date:today})).rows,'只顯示今天的申請。更新 Apps Script 後會列出所有日期的待審請假。')}
+  catch{homeFailed('homeLeave',leave)}
+ }
+ settle('homeAlerts',alerts,renderHomeAlerts);
+ settle('homeDues',dues,renderHomeDues);
+ settle('homeWeekly',weekly,renderHomeWeekly);
+ settle('homeReport',ledger,renderHomeReport);
+ $('homeUpdated').textContent='更新時間 '+new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'});
+}
+$('homeRefresh').onclick=()=>{publishedLoad=undefined;publishedReports=undefined;return loadHome()};
+for(const control of document.querySelectorAll('#home [data-open]'))control.onclick=()=>$(control.dataset.open).click();
+for(const control of document.querySelectorAll('#home [data-goto]'))control.onclick=()=>document.querySelector('[data-view='+control.dataset.goto+']').click();
+
 async function loadCloudLedger({signIn=false}={}){
  if(window.workstationRole?.can('ledger.read')){
   const {values,opening}=await window.workstationRole.request('ledger.read');
@@ -1954,11 +2205,12 @@ async function loadCloudLedger({signIn=false}={}){
  $('loadCloud').hidden=false;
  $('workstationNav').hidden=false;
  if(!window.workstationRole?.active()){
-  for(const control of document.querySelectorAll('#workstationNav [data-view]'))control.hidden=false;
+  for(const control of document.querySelectorAll('#workstationNav [data-view]'))control.hidden=control.dataset.view==='home';
   $('openBrief').hidden=false;
  }
  $('ledger').hidden=activeView!=='ledger';
  feedback('目前顯示正式雲端帳簿。','ledgerSource','success');
+ if(!publishedLoad)refreshPublished().then(updateSync);
  render();
  return cloudLedger;
 }
@@ -2219,7 +2471,8 @@ async function init(){
     rememberToken(token);$('publishToken').value='';$('tokenField').hidden=true;
     await publishMonth(token,month,values,details,{fromCloud:true});
    }
-   feedback('已發布並讀回確認。家長頁會在部署完成後更新。','publishStatus','success');
+   feedback('已發布並讀回確認。家長頁會在一兩分鐘內更新。','publishStatus','success');
+   refreshPublished().then(updateSync);
   }catch(error){feedback(error.message,'publishStatus','error')}
   finally{button.disabled=false}
  });
@@ -2291,7 +2544,7 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 <script src="weekly-view.js?v=6"></script>
 <script src="weekly-reports.js?v=3"></script>
 <script src="weekly-queue.js?v=6"></script>
-<script src="workstation-role.js?v=exams-3"></script>
+<script src="workstation-role.js?v=home-1"></script>
 <dialog id="examSelfDialog" aria-labelledby="examSelfTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
  <h2 id="examSelfTitle">我的術科成績</h2>
