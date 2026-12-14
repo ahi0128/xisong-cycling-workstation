@@ -111,7 +111,7 @@
   $('openBrief').hidden=!profile.actions.includes('brief.read');
   $('workstationNav').hidden=false;
   feedback('第 '+profile.level+' 層｜已登入工作站。','ledgerSource','success');
-  if(isCoach && allowedActions.includes('ledger.read')) await switchView('ledger');
+  if(isCoach) await switchView('home');
   else if(views.length) await switchView(views[0]);
   if(profile.actions.includes('brief.read')) {
    const canPost=profile.actions.includes('brief.write');
