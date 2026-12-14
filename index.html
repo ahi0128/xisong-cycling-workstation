@@ -2210,9 +2210,15 @@ async function init(){
    const ledger=await loadCloudLedger();
    const {values,details}=buildCloudMonth(ledger.rows,month,ledger.opening);
    if(!confirm('發布 '+month+' 月報？\n'+describe(values)+'\n共 '+details.length+' 筆收支。用途會公開，內部備註不會公開。'+(details.some(row=>row.note)?'\n公開備註預覽：\n'+details.filter(row=>row.note).map(row=>row.category+' ｜ '+row.note).join('\n'):'')))return;
-   rememberToken(token);$('publishToken').value='';$('tokenField').hidden=true;
    feedback('發布中…','publishStatus');
-   await publishMonth(token,month,values,details,{fromCloud:true});
+   if(canPublishFromWorkstation()){
+    // Coach/assistant accounts publish through the workstation backend; no GitHub token needed.
+    const result=await window.workstationRole.request('report.publish',{month});
+    if(!result.published?.includes(month))throw new Error('家長月報待發布，請稍後再試。');
+   }else{
+    rememberToken(token);$('publishToken').value='';$('tokenField').hidden=true;
+    await publishMonth(token,month,values,details,{fromCloud:true});
+   }
    feedback('已發布並讀回確認。家長頁會在部署完成後更新。','publishStatus','success');
   }catch(error){feedback(error.message,'publishStatus','error')}
   finally{button.disabled=false}
