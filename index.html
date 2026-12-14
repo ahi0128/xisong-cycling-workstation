@@ -272,10 +272,10 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <button type="submit" class="primary">送出差勤申請</button>
 </form>
 <div id="briefLeaveMine" hidden><h4>我的申請</h4><div id="briefLeaveOwnRows"></div></div>
-<div id="briefLeaveBoard" hidden><h4>隊員差勤交接</h4><label>查看日期<input id="briefLeaveDate" type="date" required></label><div id="briefLeaveBoardRows"></div></div>
+<div id="briefLeaveBoard" hidden><h4>隊員差勤交接</h4><label>查看日期<input id="briefLeaveDate" type="date" required></label><p>依請假日期查看申請。正式申請會在這裡顯示審核狀態。</p><div id="briefLeaveBoardRows"></div></div>
 <p id="briefLeaveStatus" role="status"></p>
 </section>
-<p>通知對象會標在留言上。</p><button id="briefRefresh" type="button">重新整理留言</button>
+<p>通知對象會標在留言上。請假留言供交接參考，正式請假請使用「差勤申請」。</p><button id="briefRefresh" type="button">重新整理留言</button>
 <div id="briefGroups"></div>
 <form id="briefForm">
 <label>交接欄<select name="role" id="briefRole"></select></label>
@@ -1801,6 +1801,7 @@ function openBrief(event){
  $('briefDutyEdit').hidden=!(role?.active()?role.isCoach()&&role.can('brief.write'):Boolean(sheetsToken));
  $('briefGroups').textContent='正在載入交接留言…';
  $('briefStatus').hidden=true;
+ if(!inline&&briefDialog.open&&briefDialog.classList.contains('brief-inline'))briefDialog.close();
  if(!briefDialog.open){briefDialog.classList.toggle('brief-inline',inline);inline?briefDialog.show():briefDialog.showModal()}
  void openBriefLeave();
  return runBrief(async()=>{try{renderBrief(await readBrief())}catch(error){showBriefDuty(null,'無法載入');throw error}});
@@ -1821,7 +1822,7 @@ function renderBriefLeaveRows(container,rows,mode){
   if(row.status==='待確認'){
    if(mode==='self')item.append(button('撤回',()=>changeBriefLeave('leave.withdraw',{id:row.id})));
    if(mode==='review')for(const [decision,label] of [['approve','確認'],['reject','退回']]){
-    item.append(button(label,()=>changeBriefLeave('leave.review',{id:row.id,decision})));
+    item.append(button(label,()=>changeBriefLeave('leave.review',{id:row.id,decision},item)));
    }
   }
   container.append(item);
@@ -1856,23 +1857,28 @@ async function openBriefLeave(){
  const input=briefLeaveForm.elements.namedItem('date');
  input.min=briefDate;
  if(!input.value||input.value<briefDate)input.value=briefDate;
- $('briefLeaveDate').value=briefDate;
+ if(!$('briefLeaveDate').value)$('briefLeaveDate').value=briefDate;
  $('briefLeaveStatus').textContent='';
  await refreshBriefLeave();
 }
-async function changeBriefLeave(action,fields){
+async function changeBriefLeave(action,fields,item){
  if(briefLeaveBusy)return;
  briefLeaveBusy=true;
  const submit=briefLeaveForm.querySelector('button');
  submit.disabled=true;
  const status=$('briefLeaveStatus');
+ const rowStatus=item&&(item.querySelector('[role=status]')||item.appendChild(document.createElement('p')));
+ if(rowStatus){rowStatus.setAttribute('role','status');rowStatus.textContent='處理中…';}
+ const controls=item?[...item.querySelectorAll('button')]:[];
+ controls.forEach(control=>control.disabled=true);
  try{
-  await window.workstationRole.request(action,fields);
+  const result=await window.workstationRole.request(action,fields);
+  if(result.saved!==1)throw Error('未能確認儲存結果，請重新整理申請清單。');
   if(action==='leave.submit')briefLeaveForm.elements.namedItem('reason').value='';
-  status.textContent=action==='leave.submit'?'已送出，等待教練確認。':'已更新申請。';
+  status.textContent=action==='leave.submit'?'已送出，等待教練確認。':action==='leave.review'?(fields.decision==='approve'?'已確認申請。':'已退回申請。'):'已撤回申請。';
   await refreshBriefLeave();
- }catch(error){status.textContent=error.message}
- finally{briefLeaveBusy=false;submit.disabled=false}
+ }catch(error){status.textContent=error.message;if(rowStatus)rowStatus.textContent=error.message}
+ finally{briefLeaveBusy=false;submit.disabled=false;controls.forEach(control=>control.disabled=false)}
 }
 $('briefLeaveDate').onchange=()=>refreshBriefLeave();
 briefLeaveForm.onsubmit=event=>{
