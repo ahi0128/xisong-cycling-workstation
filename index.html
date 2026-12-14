@@ -247,6 +247,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <table><thead><tr><th>姓名</th><th>組別</th><th>原始計時</th><th>狀態</th><th>術科分數</th><th>差勤扣分</th><th>扣分後成績</th><th>備註</th></tr></thead>
 <tbody id="examRows"></tbody></table>
 </div>
+<button id="examUnlock" type="button" hidden>解除鎖定（重新計分）</button>
 <button id="examSave" type="submit">儲存草稿</button>
 <button id="examConfirm" type="submit" class="primary">確認成績</button>
 </form>
@@ -2692,6 +2693,7 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
   for(const key of ['start','end','target','step'])controls[key].disabled=next.confirmed;
   $('examRefresh').hidden=next.confirmed;
   $('examSave').hidden=$('examConfirm').hidden=next.confirmed;
+  $('examUnlock').hidden=!next.confirmed||!window.workstationRole?.can('exam.unlock');
   controls.start.value=next.start;controls.end.value=next.end;
   controls.target.value=clock(next.target,next.event);controls.step.value=seconds(next.step);
   setup.hidden=false;
@@ -2764,6 +2766,13 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
   });
  }
  $('examRefresh').onclick=refreshExamAttendance;
+ $('examUnlock').onclick=()=>run(async()=>{
+  if(!scene?.confirmed)return;
+  if(!confirm('解除 '+scene.date+' '+labels[scene.event]+' 的確認鎖定？\n\n解除後成績改回草稿：分數會依計分標準與目前的差勤紀錄重新計算，隊員在重新確認前看不到這場成績。'))return;
+  await window.workstationRole.request('exam.unlock',{date:scene.date,event:scene.event,revision:scene.revision});
+  show(await window.workstationRole.request('exam.read',{date:scene.date,event:scene.event}));
+  report('已解除鎖定，可調整計分標準後重新確認。');
+ });
  for(const key of ['start','end'])controls[key].onchange=()=>{
   if(!scene||scene.confirmed)return;
   if(!controls.start.value||!controls.end.value||controls.start.value>controls.end.value){

@@ -12,7 +12,10 @@ function sheet(rows) {
   getDataRange: () => ({getValues: () => rows.map(r => [...r]), getDisplayValues: () => rows.map(r => r.map(String))}),
   getRange: (r, c, h = 1, w = 1) => ({
    getDisplayValues: () => rows.slice(r - 1, r - 1 + h).map(row => row.slice(c - 1, c - 1 + w).map(String)),
-   setValues: values => values.forEach((line, i) => { rows[r - 1 + i] = line; })
+   setValues: values => values.forEach((line, i) => {
+    rows[r - 1 + i] = rows[r - 1 + i] || [];
+    line.forEach((value, j) => { rows[r - 1 + i][c - 1 + j] = value; });
+   })
   }),
   getLastRow: () => rows.length,
   getMaxRows: () => 1000
@@ -68,4 +71,28 @@ test('saving recomputes every score from the submitted rules', () => {
  const saved = exam({action: 'exam.save', date: '2026-12-14', event: 'climb', revision: '', target: 60000, step: 1000,
   start: '2026-12-01', end: '2026-12-14', entries: [{name: '甲', status: '有效', time: 65000, note: ''}, {name: '乙', status: '有效', time: 61001, note: ''}]});
  assert.deepEqual([...saved.rows.map(row => row.score)], [95, 98]);
+});
+
+test('a coach can unlock a confirmed session; scores then follow the current rules again', () => {
+ const confirmedRow = [...saved('2026-12-03', 'climb', 63000, 500)];
+ confirmedRow[10] = 80; confirmedRow[12] = 80; // locked score from older rules
+ const {exam} = setup([confirmedRow]);
+ const locked = exam({action: 'exam.read', date: '2026-12-03', event: 'climb'});
+ assert.equal(locked.confirmed, true);
+ assert.equal(locked.rows[0].score, 80);
+ assert.equal(exam({action: 'exam.unlock', date: '2026-12-03', event: 'climb', revision: 'wrong'}).error, 'exam_stale');
+ const unlocked = exam({action: 'exam.unlock', date: '2026-12-03', event: 'climb', revision: 'r'});
+ assert.equal(unlocked.unlocked, true);
+ const draft = exam({action: 'exam.read', date: '2026-12-03', event: 'climb'});
+ assert.equal(draft.confirmed, false);
+ assert.equal(draft.rows[0].score, 96); // 65000 vs 63000, 5-second steps: 4 points off
+ assert.equal(exam({action: 'exam.unlock', date: '2026-12-03', event: 'climb', revision: draft.revision}).error, 'exam_stale');
+});
+
+test('only the coach role may unlock', () => {
+ const context = {};
+ vm.createContext(context);
+ vm.runInContext(source, context);
+ const access = vm.runInContext('WORKSTATION_ACCESS', context);
+ assert.deepEqual(Object.keys(access).filter(role => access[role].includes('exam.unlock')), ['coach']);
 });
