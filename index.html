@@ -1432,7 +1432,6 @@ async function recordDuesPayment(item){
    throw new Error('這筆隊費已有入帳紀錄，請先核對。');
   if(values[0]?.[6]&&values[0][6]!=='登記識別碼')throw new Error('帳簿識別欄格式不符。');
   const date=paid?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date()):'';
-  const receiptMonth=(date||current.date).replaceAll('/','-').slice(0,7);
   const cell=value=>value===''?{}:{userEnteredValue:typeof value==='number'?{numberValue:value}:{stringValue:value}};
   const write=(sheetId,rowIndex,fields)=>{
    const values=fields.map(cell);
@@ -1459,7 +1458,7 @@ async function recordDuesPayment(item){
   cloudDuesPayments=await readDuesPayments();
   renderDues();
   await loadCloudLedger();
-  const published=await publishOfficialMonth(receiptMonth);
+  const published=await publishOfficialMonth(month);
   feedback(published?'雲端繳納清單、收支帳簿及家長月報已更新。':'雲端繳納清單與收支帳簿已更新，家長月報待發布。','duesStatus',published?'success':'error');
  }catch(error){
   try{cloudDuesPayments=await readDuesPayments();renderDues()}catch{}
@@ -1676,12 +1675,18 @@ function parseCloudRows([header,...rows]){
   }catch(error){throw new Error('第 '+(i+2)+' 列：'+error.message)}
  });
 }
+// Dues are labelled 隊費（YYYY-MM） and belong to that month even when recorded later.
+function reportMonth(date,title){
+ const tagged=/^隊費（(\d{4}-(?:0[1-9]|1[0-2]))）$/.exec(title||'');
+ return tagged?tagged[1]:date.slice(0,7);
+}
 function buildCloudMonth(rows,month,opening){
  let income=0,expense=0;
  const details=[];
  for(const row of rows){
-  if(row.date.slice(0,7)<month){opening+=row.kind==='income'?row.amount:-row.amount;continue}
-  if(!row.date.startsWith(month+'-'))continue;
+  const rowMonth=reportMonth(row.date,row.title);
+  if(rowMonth<month){opening+=row.kind==='income'?row.amount:-row.amount;continue}
+  if(rowMonth!==month)continue;
   if(row.kind==='income')income+=row.amount;
   else expense+=row.amount;
   details.push({date:row.date,kind:row.kind,category:row.title,amount:row.amount/100,note:row.publicNote||''});
@@ -1983,7 +1988,7 @@ async function deleteCloudEntry(row,control){
   await sheetsRequest('/values/'+encodeURIComponent("'收支明細'!A"+line+":H"+line)+':clear',{method:'POST',body:'{}'});
   removed=true;
   const ledger=await loadCloudLedger();
-  const month=row.date.slice(0,7);
+  const month=reportMonth(row.date,row.title);
   const {values:totals,details}=buildCloudMonth(ledger.rows,month,ledger.opening);
   if(!await publishOfficialMonth(month,totals,details)){feedback('已刪除正式帳簿紀錄。家長月報待發布。','status','error');return}
   feedback('已刪除正式帳簿紀錄並提交更新後的家長月報。','status','success');
@@ -2112,7 +2117,8 @@ async function init(){
    if(file&&receiptLink&&receiptLink!==original?.receiptLink)throw new Error('請擇一使用憑證檔案或雲端連結。');
    if(receiptLink&&!/^https:\/\//i.test(receiptLink))throw new Error('請輸入 HTTPS 憑證連結。');
    feedback('正在寫入正式帳簿…');
-   await writeCloudEntry({date,kind:$('kind').value,title:$('title').value.trim(),amount,note:$('note').value,publicNote:$('publicNote').value,receiptLink},file,original);
+   const title=$('title').value.trim();
+   await writeCloudEntry({date,kind:$('kind').value,title,amount,note:$('note').value,publicNote:$('publicNote').value,receiptLink},file,original);
    pendingCloudEntry=undefined;
    $('receiptLink').value='';
    reset(date);
@@ -2121,7 +2127,7 @@ async function init(){
     render();feedback('明細尚未更新，請點上方按鈕重新載入正式帳簿。','ledgerSource','error');
     feedback('已存入正式帳簿。明細與月報待更新：'+error.message,'status','error');return;
    }
-   const month=date.slice(0,7);
+   const month=reportMonth(date,title);
    const {values,details}=buildCloudMonth(ledger.rows,month,ledger.opening);
    try{
     feedback('已入帳，正在發布家長月報…');

@@ -447,19 +447,20 @@ function buildWorkstationReports_(current,pending,book) {
     const credit=workstationMoney_(row[2]),debit=workstationMoney_(row[3]);
     if(!workstationValidDate_(date)||!category||Boolean(credit)===Boolean(debit))
       throw new Error('Invalid ledger transaction');
-    return {date,category,credit,debit,note:header[7]==='公開備註'?(row[7]||'').slice(0,400):''};
-  }).sort((a,b)=>a.date.localeCompare(b.date));
+    return {date,month:workstationReportMonth_(date,category),category,credit,debit,
+      note:header[7]==='公開備註'?(row[7]||'').slice(0,400):''};
+  }).sort((a,b)=>a.month.localeCompare(b.month)||a.date.localeCompare(b.date));
   let index=0;
   const reports=months.map(month=>{
     if(month<monthStart)return existing.find(row=>row.month===month);
-    while(index<transactions.length&&transactions[index].date.slice(0,7)<month){
+    while(index<transactions.length&&transactions[index].month<month){
       const row=transactions[index++];
       balance+=row.credit-row.debit;
     }
     const opening=balance;
     let income=0,expense=0;
     const details=[];
-    while(index<transactions.length&&transactions[index].date.slice(0,7)===month){
+    while(index<transactions.length&&transactions[index].month===month){
       const row=transactions[index++];
       income+=row.credit;expense+=row.debit;
       details.push({date:row.date,kind:row.credit?'income':'expense',category:row.category,
@@ -470,6 +471,12 @@ function buildWorkstationReports_(current,pending,book) {
       ...(details.length?{details}:{})};
   });
   return {year:Number(months[months.length-1].slice(0,4)),reports};
+}
+
+// Dues are labelled 隊費（YYYY-MM） and belong to that month even when recorded later.
+function workstationReportMonth_(date,category) {
+  const tagged=/^隊費（(\d{4}-(?:0[1-9]|1[0-2]))）$/.exec(category);
+  return tagged?tagged[1]:date.slice(0,7);
 }
 
 function workstationMoney_(value,signed=false) {
