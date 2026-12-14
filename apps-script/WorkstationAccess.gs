@@ -9,7 +9,7 @@ const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borr
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
   athlete: [WEEKLY_SELF],
-  coach: [WEEKLY_SELF, 'alerts.read', 'alerts.resolve', 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  coach: [WEEKLY_SELF, 'alerts.read', 'alerts.resolve', 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'exam.unlock', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   assistant: [WEEKLY_SELF, 'alerts.read', 'alerts.resolve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
@@ -1033,6 +1033,14 @@ function workstationExam_(request, props) {
     const first = stored[0]?.row;
     const revision = first?.[16] || '';
     const confirmed = first?.[15] === '已確認';
+    if (request.action === 'exam.unlock') {
+      // 只有教練可解除已確認場次；分數改回草稿，依計分標準與目前差勤重新計算，隊員在重新確認前看不到。
+      if (!confirmed || request.revision !== revision) return {error:'exam_stale'};
+      const next = Utilities.getUuid();
+      const at = new Date().toISOString();
+      for (const {line} of stored) sheet.getRange(line,16,1,3).setValues([['草稿',next,at]]);
+      return {unlocked:true,revision:next};
+    }
     const writing = request.action === 'exam.save';
     if (writing && (confirmed || request.revision !== revision)) return {error:'exam_stale'};
     const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
