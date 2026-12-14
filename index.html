@@ -1809,6 +1809,7 @@ function openBrief(event){
 
 const briefLeaveForm=$('briefLeaveForm');
 let briefLeaveBusy=false, briefLeaveLoad=0;
+const reviewedBriefLeaveIds=new Set();
 function renderBriefLeaveRows(container,rows,mode){
  container.replaceChildren();
  if(!rows.length){container.textContent='沒有申請。';return}
@@ -1841,7 +1842,7 @@ async function refreshBriefLeave(){
  ]);
  if(load!==briefLeaveLoad||!role.active())return;
  if(mine.status==='fulfilled'&&mine.value)renderBriefLeaveRows($('briefLeaveOwnRows'),mine.value.rows,'self');
- if(team.status==='fulfilled'&&team.value)renderBriefLeaveRows($('briefLeaveBoardRows'),team.value.rows.filter(row=>row.status==='待確認'),role.can('leave.review')?'review':'board');
+ if(team.status==='fulfilled'&&team.value)renderBriefLeaveRows($('briefLeaveBoardRows'),team.value.rows.filter(row=>row.status==='待確認'&&!reviewedBriefLeaveIds.has(row.id)),role.can('leave.review')?'review':'board');
  for(const [result,id] of [[mine,'briefLeaveOwnRows'],[team,'briefLeaveBoardRows']]){
   if(result.status==='rejected'){$(id).textContent=result.reason.message;}
  }
@@ -1874,6 +1875,12 @@ async function changeBriefLeave(action,fields,item){
  try{
   const result=await window.workstationRole.request(action,fields);
   if(result.saved!==1)throw Error('未能確認儲存結果，請重新整理申請清單。');
+  if(action==='leave.review'){
+   reviewedBriefLeaveIds.add(fields.id);
+   item?.remove();
+   const boardRows=$('briefLeaveBoardRows');
+   if(!boardRows.childElementCount)boardRows.textContent='沒有待確認的申請。';
+  }
   if(action==='leave.submit')briefLeaveForm.elements.namedItem('reason').value='';
   status.textContent=action==='leave.submit'?'已送出，等待教練確認。':action==='leave.review'?(fields.decision==='approve'?'已確認申請。':'已退回申請。'):'已撤回申請。';
   await refreshBriefLeave();
