@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>西松 VBT 測試工具</title>
+<style>body{font:16px system-ui;background:#e1ecff;color:#142547;max-width:680px;margin:auto;padding:16px}section{background:white;border-radius:12px;padding:16px;margin-bottom:12px}label{display:block;margin:10px 0}input,textarea,button{font:inherit;padding:8px;max-width:100%;box-sizing:border-box}textarea{width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere}button{background:#164bb8;color:white;border:0;border-radius:6px}small{display:block}</style>
+<h1>VBT 肌力訓練｜測試版</h1><p>僅供匿名測試，不登入、不上傳、不保存至車隊資料庫。請勿輸入選手個資。</p>
+<section><h2>單組計算</h2><form id="entry"><label>重量 kg <input id="load" type="number" min="0" step=".1" required value="80"></label><label>總次數 <input id="reps" type="number" min="1" max="1000" required value="5"></label><label>逐次平均向心速度 m/s（空白代表未測量）<textarea id="vel" rows="2">0.70 0.67 0.64 0.59 0.53</textarea></label><label>VL 上限 % <input id="limit" type="number" min="1" max="99" value="15" required></label><button>計算</button></form><pre id="out" aria-live="polite"></pre></section>
+<section><h2>CSV 匯入預覽</h2><p>標準欄位：date,exercise,set,load_kg,rep,mv_m_s。原廠格式尚未適配。</p><input id="file" type="file" accept=".csv,text/csv"><pre id="preview" aria-live="polite"></pre></section>
+<script src="core.js"></script><script>
+const el=id=>document.getElementById(id);
+const fmt=x=>x===null?'未測量':x.toFixed(2);
+const show=s=>['總負重：'+s.volumeKg+' kg','最快速度：'+fmt(s.bestVelocity)+' m/s','平均速度：'+fmt(s.meanVelocity)+' m/s','末次 VL：'+fmt(s.finalLoss)+'%','最大 VL：'+fmt(s.maxLoss)+'%','首次達門檻：'+(s.firstCrossing??'未達／未測量')].join('\n');
+el('entry').addEventListener('submit',e=>{e.preventDefault();try{const raw=el('vel').value.trim();el('out').textContent=show(summarize(Number(el('load').value),raw?raw.split(/[\s,]+/).map(Number):[],Number(el('limit').value),Number(el('reps').value)))}catch(err){el('out').textContent='資料不合法：'+err.message}});
+el('file').addEventListener('change',async()=>{try{const f=el('file').files[0];if(!f)return;if(f.size>1000000)throw Error('檔案超過 1 MB');const sets=parseCSV(await f.text());el('preview').textContent=sets.map(s=>s.date+' '+s.exercise+' 第'+s.set+'組\n'+show(s)).join('\n\n')}catch(err){el('preview').textContent='匯入失敗：'+err.message}});
+</script></html>
