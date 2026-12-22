@@ -340,11 +340,11 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 </dialog>
 <dialog id="trainingModeDialog" aria-labelledby="trainingModeTitle" style="width:min(1000px,calc(100% - 16px));height:90vh;height:90dvh;max-height:90dvh;border:1px solid #9aacc6;border-radius:14px;padding:0;color:#182c49;overflow:hidden">
 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:#fff;border-bottom:1px solid #cddaf0">
-<strong id="trainingModeTitle">訓練模式</strong><div style="display:flex;align-items:center;gap:8px"><a href="training-mode/" target="_blank" rel="noopener noreferrer">獨立閱讀</a><button type="button" id="closeTrainingMode">關閉</button></div></div>
+<strong id="trainingModeTitle">訓練模式</strong><div style="display:flex;align-items:center;gap:8px"><a href="https://ahi0128.github.io/xisong-cycling-training-mode/" target="_blank" rel="noopener noreferrer">獨立閱讀</a><a href="training-mode/" target="_blank" rel="noopener noreferrer">備用版本</a><button type="button" id="closeTrainingMode">關閉</button></div></div>
 <iframe id="trainingModeFrame" title="選手熱身流程圖解" style="display:block;width:100%;height:calc(100% - 56px);border:0" loading="lazy"></iframe>
 </dialog>
 <script>
-(()=>{const dialog=document.getElementById('trainingModeDialog'),frame=document.getElementById('trainingModeFrame'),open=document.getElementById('openTrainingMode');open.addEventListener('click',()=>{if(!frame.getAttribute('src'))frame.src='training-mode/';dialog.showModal();});document.getElementById('closeTrainingMode').addEventListener('click',()=>dialog.close());})();
+(()=>{const dialog=document.getElementById('trainingModeDialog'),frame=document.getElementById('trainingModeFrame'),open=document.getElementById('openTrainingMode');open.addEventListener('click',()=>{if(!frame.getAttribute('src'))frame.src='https://ahi0128.github.io/xisong-cycling-training-mode/';dialog.showModal();});document.getElementById('closeTrainingMode').addEventListener('click',()=>dialog.close());})();
 </script>
 </main>
 <script>
