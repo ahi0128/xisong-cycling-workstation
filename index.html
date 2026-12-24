@@ -1949,7 +1949,6 @@ async function reviewLeave(row,decision){
   const attendance=await role.request('attendance.read',slot);
   const current=attendance.statuses?.[row.student];
   if(current!=='缺課')throw new Error('這個時段已有「'+(current||'其他')+'」紀錄，請在差勤頁核對後再核准。');
-  if(!confirm(row.student+'｜'+row.date+' '+row.period+' 已登記「缺課」。要改為「請假」並核准申請嗎？'))return '目前維持待確認，差勤仍為缺課。';
   const write=await role.request('attendance.write',{...slot,entries:[{name:row.student,status:'請假'}]});
   if(write.saved!==1)throw new Error('未能確認差勤更新，申請仍待確認。');
   try{
