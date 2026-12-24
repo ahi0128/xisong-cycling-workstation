@@ -1937,12 +1937,43 @@ function openBrief(event){
 const briefLeaveForm=$('briefLeaveForm');
 let briefLeaveBusy=false, briefLeaveLoad=0;
 const reviewedBriefLeaveIds=new Set();
+async function reviewLeave(row,decision){
+ const role=window.workstationRole;
+ const result=await role.request('leave.review',{id:row.id,decision});
+ if(result.saved!==1)throw new Error('未能確認儲存結果，請重新整理申請清單。');
+ reviewedBriefLeaveIds.add(row.id);
+ for(const item of document.querySelectorAll('[data-pending-leave-id]')){
+  if(item.dataset.pendingLeaveId===row.id)item.remove();
+ }
+ const board=$('briefLeaveBoardRows');
+ if(!board.childElementCount)board.textContent='沒有待確認的申請。';
+ const card=$('homeLeave'),list=card.querySelector('.home-list');
+ if(list){
+  const remaining=list.querySelectorAll('.home-item').length;
+  card.querySelector('.home-count').textContent=remaining+' 筆';
+  if(!remaining){
+   card.dataset.level='ok';
+   list.replaceChildren(homeEl('p','目前沒有待審的請假。','home-note'));
+  }
+ }
+ if(decision!=='approve')return '已退回申請。';
+ if(row.kind!=='請假')return '已確認申請，正式差勤請於訓練後登錄。';
+ try{
+  const attendance=await role.request('attendance.read',{date:row.date,period:row.period});
+  if(attendance.statuses?.[row.student]==='請假'){
+   if(activeView==='attendance'&&attendanceDate.value===row.date&&attendanceSession.value===row.period)void loadAttendance();
+   return '已核准，並確認 '+row.date+' '+row.period+' 差勤已登錄為請假。';
+  }
+ }catch{}
+ return '已核准，但未能確認 '+row.date+' '+row.period+' 的差勤登錄，請至差勤頁核對。';
+}
 function renderBriefLeaveRows(container,rows,mode){
  container.replaceChildren();
  if(!rows.length){container.textContent='沒有申請。';return}
  for(const row of rows){
   const item=document.createElement('div');
   item.className='brief-note';
+  if(mode!=='self')item.dataset.pendingLeaveId=row.id;
   item.append(document.createTextNode([row.date,row.period,row.student,row.kind,row.status].join(' ｜ ')));
   if(row.reason){
    const reason=document.createElement('div');reason.textContent='原因：'+row.reason;item.append(reason);
@@ -1950,7 +1981,7 @@ function renderBriefLeaveRows(container,rows,mode){
   if(row.status==='待確認'){
    if(mode==='self')item.append(button('撤回',()=>changeBriefLeave('leave.withdraw',{id:row.id})));
    if(mode==='review')for(const [decision,label] of [['approve','確認'],['reject','退回']]){
-    item.append(button(label,()=>changeBriefLeave('leave.review',{id:row.id,decision},item)));
+    item.append(button(label,()=>changeBriefLeave('leave.review',{id:row.id,decision},item,row)));
    }
   }
   container.append(item);
@@ -1989,7 +2020,7 @@ async function openBriefLeave(){
  $('briefLeaveStatus').textContent='';
  await refreshBriefLeave();
 }
-async function changeBriefLeave(action,fields,item){
+async function changeBriefLeave(action,fields,item,row){
  if(briefLeaveBusy)return;
  briefLeaveBusy=true;
  const submit=briefLeaveForm.querySelector('button');
@@ -2000,16 +2031,13 @@ async function changeBriefLeave(action,fields,item){
  const controls=item?[...item.querySelectorAll('button')]:[];
  controls.forEach(control=>control.disabled=true);
  try{
-  const result=await window.workstationRole.request(action,fields);
-  if(result.saved!==1)throw Error('未能確認儲存結果，請重新整理申請清單。');
-  if(action==='leave.review'){
-   reviewedBriefLeaveIds.add(fields.id);
-   item?.remove();
-   const boardRows=$('briefLeaveBoardRows');
-   if(!boardRows.childElementCount)boardRows.textContent='沒有待確認的申請。';
+  if(action==='leave.review')status.textContent=await reviewLeave(row,fields.decision);
+  else{
+   const result=await window.workstationRole.request(action,fields);
+   if(result.saved!==1)throw new Error('未能確認儲存結果，請重新整理申請清單。');
+   if(action==='leave.submit')briefLeaveForm.elements.namedItem('reason').value='';
+   status.textContent=action==='leave.submit'?'已送出，等待教練確認。':'已撤回申請。';
   }
-  if(action==='leave.submit')briefLeaveForm.elements.namedItem('reason').value='';
-  status.textContent=action==='leave.submit'?'已送出，等待教練確認。':action==='leave.review'?(fields.decision==='approve'?'已確認申請。':'已退回申請。'):'已撤回申請。';
   await refreshBriefLeave();
  }catch(error){status.textContent=error.message;if(rowStatus)rowStatus.textContent=error.message}
  finally{briefLeaveBusy=false;submit.disabled=false;controls.forEach(control=>control.disabled=false)}
@@ -2092,6 +2120,7 @@ function renderHomeLeave(rows,note){
   .sort((a,b)=>a.date.localeCompare(b.date)||a.period.localeCompare(b.period));
  const items=pending.map(row=>{
   const item=homeEl('div',undefined,'home-item');
+  item.dataset.pendingLeaveId=row.id;
   const stale=row.date<today;
   item.append(homeEl('strong',row.student+'｜'+row.kind),
    homeEl('small',row.date.slice(5).replace('-','/')+'（'+weekdayNames[weekdayOf(row.date)]+'）'+row.period+(row.reason?'｜'+row.reason:'')));
@@ -2107,13 +2136,8 @@ async function reviewHomeLeave(row,decision,item){
  const controls=[...item.querySelectorAll('button')];
  controls.forEach(control=>control.disabled=true);
  try{
-  const result=await window.workstationRole.request('leave.review',{id:row.id,decision});
-  if(result.saved!==1)throw new Error('未能確認儲存結果，請重新整理。');
-  reviewedBriefLeaveIds.add(row.id);
-  item.remove();
-  const left=$('homeLeave').querySelectorAll('.home-item').length;
-  $('homeLeave').querySelector('.home-count').textContent=left+' 筆';
-  if(!left){$('homeLeave').dataset.level='ok';$('homeLeave').querySelector('.home-list').replaceChildren(homeEl('p','目前沒有待審的請假。','home-note'))}
+  const message=await reviewLeave(row,decision);
+  feedback(message,'ledgerSource',message.includes('未能確認')?'error':'success');
  }catch(error){
   item.append(homeEl('small',error.message,'stale'));
   controls.forEach(control=>control.disabled=false);
