@@ -27,10 +27,14 @@
     cloudLedger=undefined;
     render();
     document.dispatchEvent(new Event('workstation-role-changed'));
-    for(const id of ['attendance','equipment','ledger','dues','contacts','openBrief','openExamSelf','openAlerts','openFinanceReview','loadCloud']) $(id).hidden=true;
+    for(const id of ['home','attendance','equipment','ledger','dues','contacts','financeReview','openBrief','openExamSelf','openAlerts','openFinanceReview','loadCloud','openWeeklyReport','openWeeklyCoach','weeklyQueuePanel']) $(id).hidden=true;
     for(const button of document.querySelectorAll('#workstationNav [data-view]'))button.hidden=!publicViews.includes(button.dataset.view);
     $('racePublishSettings').hidden=true;
-    if($('briefDialog').open) $('briefDialog').close();
+    for(const id of ['briefDialog','equipmentEditDialog','weeklyReportDialog','weeklyCoachDialog','alertsDialog','examSelfDialog']){
+     const dialog=$(id);
+     if(dialog?.open)dialog.close();
+    }
+    if(!publicViews.includes(activeView))void switchView('team');
     $('roleLogin').hidden=false;
    }
    throw new Error({
