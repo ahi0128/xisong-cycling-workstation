@@ -322,15 +322,15 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <label>原因（選填，限教練查看）<input name="reason" maxlength="200"></label>
 <button type="submit" class="primary">送出差勤申請</button>
 </form>
-<div id="briefLeaveMine" hidden><h4>我的申請</h4><div id="briefLeaveOwnRows"></div></div>
+<div id="briefLeaveMine" hidden><h4>我的待確認申請</h4><div id="briefLeaveOwnRows"></div><details id="briefLeaveHistory" hidden><summary>已處理的申請紀錄</summary><div id="briefLeaveHistoryRows"></div></details></div>
 <div id="briefLeaveBoard" hidden><h4>隊員差勤交接</h4><label>查看日期<input id="briefLeaveDate" type="date" required></label><p>依請假日期查看申請。這裡只顯示待確認的申請。</p><div id="briefLeaveBoardRows"></div></div>
 <p id="briefLeaveStatus" role="status"></p>
 </section>
-<p>通知對象會標在留言上。請假留言供交接參考，正式請假請使用「差勤申請」。</p><button id="briefRefresh" type="button">重新整理留言</button>
+<p>通知對象會標在留言上。請假請使用上方的「差勤申請」。</p><button id="briefRefresh" type="button">重新整理留言</button>
 <div id="briefGroups"></div>
 <form id="briefForm">
 <label>交接欄<select name="role" id="briefRole"></select></label>
-<label>類型<select name="kind"><option>待辦事項</option><option>請假登記</option><option>訓練提醒</option><option>其他交接</option></select></label>
+<label>類型<select name="kind"><option>待辦事項</option><option>訓練提醒</option><option>其他交接</option></select></label>
 <label>通知對象<select name="audience" id="briefAudience"></select></label>
 <label>留言人<input name="author" maxlength="40" required></label>
 <label class="brief-text">事項<textarea name="body" rows="3" maxlength="500" required></textarea></label>
@@ -1891,7 +1891,7 @@ function renderBrief(rows){
  form.elements.off.checked=off;
  form.elements.weekly.value=off?'':override?.weekly||'';
  form.elements.daily.value=off?'':override?.daily||'';
- rows=rows.filter(row=>!parseBriefDuty(row));
+ rows=rows.filter(row=>row[2]!=='請假登記'&&!parseBriefDuty(row));
  const groups=$('briefGroups');groups.replaceChildren();
  for(const role of briefRoles){
   const group=document.createElement('section');
@@ -1939,7 +1939,26 @@ let briefLeaveBusy=false, briefLeaveLoad=0;
 const reviewedBriefLeaveIds=new Set();
 async function reviewLeave(row,decision){
  const role=window.workstationRole;
- const result=await role.request('leave.review',{id:row.id,decision});
+ const fields={id:row.id,decision};
+ let result;
+ try{
+  result=await role.request('leave.review',fields);
+ }catch(error){
+  if(decision!=='approve'||row.kind!=='請假'||error.message!=='正式差勤已有紀錄，請先核對。')throw error;
+  const slot={date:row.date,period:row.period};
+  const attendance=await role.request('attendance.read',slot);
+  const current=attendance.statuses?.[row.student];
+  if(current!=='缺課')throw new Error('這個時段已有「'+(current||'其他')+'」紀錄，請在差勤頁核對後再核准。');
+  if(!confirm(row.student+'｜'+row.date+' '+row.period+' 已登記「缺課」。要改為「請假」並核准申請嗎？'))return '目前維持待確認，差勤仍為缺課。';
+  const write=await role.request('attendance.write',{...slot,entries:[{name:row.student,status:'請假'}]});
+  if(write.saved!==1)throw new Error('未能確認差勤更新，申請仍待確認。');
+  try{
+   result=await role.request('leave.review',fields);
+   if(result.saved!==1)throw new Error();
+  }catch{
+   throw new Error('差勤已改為請假，但尚未確認申請狀態。請重新整理；若仍待確認，請再核准一次。');
+  }
+ }
  if(result.saved!==1)throw new Error('未能確認儲存結果，請重新整理申請清單。');
  reviewedBriefLeaveIds.add(row.id);
  for(const item of document.querySelectorAll('[data-pending-leave-id]')){
@@ -1999,7 +2018,13 @@ async function refreshBriefLeave(){
   board?role.request('leave.board',{date:chosen}):null
  ]);
  if(load!==briefLeaveLoad||!role.active())return;
- if(mine.status==='fulfilled'&&mine.value)renderBriefLeaveRows($('briefLeaveOwnRows'),mine.value.rows,'self');
+ if(mine.status==='fulfilled'&&mine.value){
+  const pending=mine.value.rows.filter(row=>row.status==='待確認');
+  const history=mine.value.rows.filter(row=>row.status!=='待確認');
+  renderBriefLeaveRows($('briefLeaveOwnRows'),pending,'self');
+  renderBriefLeaveRows($('briefLeaveHistoryRows'),history,'self');
+  $('briefLeaveHistory').hidden=!history.length;
+ }
  if(team.status==='fulfilled'&&team.value)renderBriefLeaveRows($('briefLeaveBoardRows'),team.value.rows.filter(row=>row.status==='待確認'&&!reviewedBriefLeaveIds.has(row.id)),role.can('leave.review')?'review':'board');
  for(const [result,id] of [[mine,'briefLeaveOwnRows'],[team,'briefLeaveBoardRows']]){
   if(result.status==='rejected'){$(id).textContent=result.reason.message;}
@@ -2138,6 +2163,7 @@ async function reviewHomeLeave(row,decision,item){
  try{
   const message=await reviewLeave(row,decision);
   feedback(message,'ledgerSource',message.includes('未能確認')?'error':'success');
+  if(item.isConnected)controls.forEach(control=>control.disabled=false);
  }catch(error){
   item.append(homeEl('small',error.message,'stale'));
   controls.forEach(control=>control.disabled=false);
