@@ -92,7 +92,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <div class="nav-group"><button data-view="home" hidden aria-pressed="false">待辦總覽</button></div>
 <div class="nav-group" role="group" aria-label="帳務"><span class="nav-label">帳務</span><button data-view="ledger" hidden aria-pressed="true">收支帳本</button><button data-view="dues" hidden aria-pressed="false">隊費繳納</button></div>
 <div class="nav-group" role="group" aria-label="隊務"><span class="nav-label">隊務</span><button id="openBrief" type="button" hidden>今日交接</button><button data-view="attendance" hidden aria-pressed="false">差勤</button><button data-view="contacts" hidden aria-pressed="false">通訊錄</button><button data-view="equipment" hidden aria-pressed="false">器材借用</button><button data-view="exams" hidden aria-pressed="false">術科成績</button><button id="openExamSelf" type="button" hidden>我的術科成績</button></div>
-<div class="nav-group" role="group" aria-label="訓練"><span class="nav-label">訓練</span><button id="openTrainingMode" type="button">訓練模式</button><button id="openWeeklyReport" type="button" hidden>我的週報</button><button id="openAlerts" type="button" hidden>選手警訊</button><button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></div>
+<div class="nav-group" role="group" aria-label="訓練"><span class="nav-label">訓練</span><button id="openTrainingMode" type="button">訓練模式</button><button id="openTrainingPlan" type="button" hidden>全中運訓練規劃</button><button id="openWeeklyReport" type="button" hidden>我的週報</button><button id="openAlerts" type="button" hidden>選手警訊</button><button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></div>
 <div class="nav-group" role="group" aria-label="賽事"><span class="nav-label">賽事</span><button data-view="team" aria-pressed="false">車隊參賽</button><button data-view="domestic" aria-pressed="false">國內賽事</button><button data-view="international" aria-pressed="false">國際賽事</button></div>
 </nav>
 <section id="home" hidden aria-labelledby="homeTitle">
@@ -2549,6 +2549,11 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 </script>
 <script src="equipment-photos.js?v=2"></script>
 <script src="finance-review.js?v=server-report"></script>
+<dialog id="trainingPlanDialog" aria-labelledby="trainingPlanTitle" style="width:min(1140px,calc(100% - 16px));height:90vh;height:90dvh;max-height:90dvh;border:1px solid #9aacc6;border-radius:14px;padding:0;color:#182c49;overflow:hidden">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:#fff;border-bottom:1px solid #cddaf0"><strong id="trainingPlanTitle">全中運訓練規劃｜教練與幹部</strong><button type="button" id="closeTrainingPlan">關閉</button></div>
+<p id="trainingPlanStatus" role="status" style="margin:0;padding:0 12px"></p>
+<iframe id="trainingPlanFrame" title="全中運訓練規劃" hidden sandbox="allow-popups allow-popups-to-escape-sandbox" style="width:100%;height:calc(100% - 56px);border:0"></iframe>
+</dialog>
 <dialog id="weeklyReportDialog" aria-labelledby="weeklyReportTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
  <h2 id="weeklyReportTitle">我的週報</h2>
@@ -2602,7 +2607,8 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 <script src="weekly-view.js?v=6"></script>
 <script src="weekly-reports.js?v=3"></script>
 <script src="weekly-queue.js?v=6"></script>
-<script src="workstation-role.js?v=home-2"></script>
+<script src="training-plan.js?v=1"></script>
+<script src="workstation-role.js?v=home-3"></script>
 <dialog id="examSelfDialog" aria-labelledby="examSelfTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
  <h2 id="examSelfTitle">我的術科成績</h2>

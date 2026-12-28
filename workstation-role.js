@@ -27,7 +27,7 @@
     cloudLedger=undefined;
     render();
     document.dispatchEvent(new Event('workstation-role-changed'));
-    for(const id of ['home','attendance','equipment','ledger','dues','contacts','financeReview','openBrief','openExamSelf','openAlerts','openFinanceReview','loadCloud','openWeeklyReport','openWeeklyCoach','weeklyQueuePanel']) $(id).hidden=true;
+    for(const id of ['home','attendance','equipment','ledger','dues','contacts','financeReview','openBrief','openTrainingPlan','openExamSelf','openAlerts','openFinanceReview','loadCloud','openWeeklyReport','openWeeklyCoach','weeklyQueuePanel']) $(id).hidden=true;
     for(const button of document.querySelectorAll('#workstationNav [data-view]'))button.hidden=!publicViews.includes(button.dataset.view);
     $('racePublishSettings').hidden=true;
     for(const id of ['briefDialog','equipmentEditDialog','weeklyReportDialog','weeklyCoachDialog','alertsDialog','examSelfDialog']){

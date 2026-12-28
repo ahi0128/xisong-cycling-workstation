@@ -2,6 +2,9 @@
 // WORKSTATION_BOOK_ID, WORKSTATION_ROLES (JSON object mapping Google email to role).
 // Configure privately in Apps Script. Never put these values in the Pages frontend.
 const WEEKLY_SELF = 'weekly.self';
+// 全中運訓練規劃：只給第 2 層（學生幹部）與第 3 層（教練、助理教練）。
+// 內容放在私人 Apps Script 專案的 TrainingPlan.html，不可放進公開 repo。
+const PLAN_READ = 'plan.read';
 const LEAVE_SELF = ['leave.read','leave.submit','leave.withdraw'];
 const LEAVE_REVIEW = ['leave.board','leave.review'];
 const BRIEF_ACTIONS = ['brief.read','brief.write'];
@@ -9,13 +12,13 @@ const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borr
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
   athlete: [WEEKLY_SELF],
-  coach: [WEEKLY_SELF, 'alerts.read', 'alerts.resolve', 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'exam.unlock', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  assistant: [WEEKLY_SELF, 'alerts.read', 'alerts.resolve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  secretary: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
-  captain: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
-  deputy: [WEEKLY_SELF, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
-  treasurer: [WEEKLY_SELF, 'exam.self', 'dues.read', 'brief.read', ...LEAVE_SELF],
-  manager: [WEEKLY_SELF, 'exam.self', ...EQUIPMENT_ACTIONS, 'brief.read', ...LEAVE_SELF]
+  coach: [WEEKLY_SELF, PLAN_READ, 'alerts.read', 'alerts.resolve', 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'exam.unlock', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  assistant: [WEEKLY_SELF, PLAN_READ, 'alerts.read', 'alerts.resolve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  secretary: [WEEKLY_SELF, PLAN_READ, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
+  captain: [WEEKLY_SELF, PLAN_READ, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
+  deputy: [WEEKLY_SELF, PLAN_READ, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
+  treasurer: [WEEKLY_SELF, PLAN_READ, 'exam.self', 'dues.read', 'brief.read', ...LEAVE_SELF],
+  manager: [WEEKLY_SELF, PLAN_READ, 'exam.self', ...EQUIPMENT_ACTIONS, 'brief.read', ...LEAVE_SELF]
 });
 const WORKSTATION_SESSIONS = ['晨操', '下午訓練', '週六團練', '其他'];
 const WORKSTATION_ATTENDANCE = ['', '到課', '缺課', '遲到', '早退', '遲到及早退', '請假'];
@@ -45,6 +48,8 @@ function doPost(event) {
     if (!profile) return workstationJson_({error:'forbidden'});
     if (request.action === 'profile') return workstationJson_({profile});
     if (!profile.actions.includes(request.action)) return workstationJson_({error:'forbidden'});
+    if (request.action === PLAN_READ)
+      return workstationJson_({html:HtmlService.createHtmlOutputFromFile('TrainingPlan').getContent()});
     if (request.action.startsWith('weekly.')) return workstationJson_(weeklyReports_(request, email, profile, props));
     if (request.action === 'contacts.read' || request.action === 'dues.read') {
       const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
