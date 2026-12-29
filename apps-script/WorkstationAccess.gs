@@ -12,7 +12,7 @@ const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borr
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
   athlete: [WEEKLY_SELF],
-  coach: [WEEKLY_SELF, PLAN_READ, 'alerts.read', 'alerts.resolve', 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'exam.unlock', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  coach: [WEEKLY_SELF, PLAN_READ, 'alerts.read', 'alerts.resolve', 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'exam.unlock', 'exam.overview', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   assistant: [WEEKLY_SELF, PLAN_READ, 'alerts.read', 'alerts.resolve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, PLAN_READ, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, PLAN_READ, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
@@ -80,6 +80,7 @@ function doPost(event) {
     if (request.action === 'exam.self') return workstationJson_(workstationExamSelf_(profile, props));
     if (request.action === 'alerts.read' || request.action === 'alerts.resolve')
       return workstationJson_(alertsCoach_(request, props, email));
+    if (request.action === 'exam.overview') return workstationJson_(workstationExamOverview_(request, props));
     if (request.action.startsWith('exam.')) return workstationJson_(workstationExam_(request, props));
     if (request.action === 'report.publish') return workstationJson_(requestWorkstationReport_(request.month, props));
     if (!request.action.startsWith('attendance.')) return workstationJson_(workstationFeature_(request, profile, props));
@@ -1025,13 +1026,81 @@ function setupExamGroupsSheet() {
     SpreadsheetApp.newDataValidation().requireValueInList(EXAM_GROUP_NAMES,true).setAllowInvalid(false).build());
   return '已建立「術科分組」，請為每位隊員選擇組別。';
 }
-const EXAM_COLUMNS = ['測驗日期','項目','評分起日','評分迄日','滿分時間（百分秒）','扣1分間距（百分秒）','姓名','組別','狀態','原始時間（百分秒）','術科分數','差勤扣分','扣分後成績','備註','扣分明細','場次狀態','版本','更新時間'];
+// 學期總覽：已確認場次的術科分數平均（未測、待補測、作廢以 0 分計）− 學期差勤扣分（只算一次）
+// + 全勤加分（期間沒有缺課、遲到、早退；請假不影響），結果介於 0 到 100 分。
+function workstationExamOverview_(request, props) {
+  const {start,end} = request;
+  const bonus = request.bonus ?? 15;
+  if (![start,end].every(workstationValidDate_) || start>end || !Number.isFinite(bonus) || bonus<0 || bonus>100) return {error:'exam_invalid'};
+  const id = props.getProperty('WORKSTATION_EXAM_BOOK_ID');
+  const records = id ? workstationExamSheet_(SpreadsheetApp.openById(id)).getDataRange().getValues().slice(1) : [];
+  const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+  const grouping = workstationExamGroups_(book);
+  if (grouping.error) return grouping;
+  const sessions = new Map();
+  for (const row of records) {
+    const date = String(row[0]), event = row[1];
+    if (date<start || date>end || !row[6]) continue;
+    const key = date+'|'+event;
+    if (!sessions.has(key)) sessions.set(key,{key,date,event,confirmed:row[15]==='已確認',rows:[]});
+    sessions.get(key).rows.push({name:row[6],group:row[7],status:row[8],score:EXAM_SCORED.includes(row[8])?Number(row[10])||0:0,makeup:String(row[18]||'')});
+  }
+  const ordered = [...sessions.values()].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.event<b.event?-1:1);
+  const counted = ordered.filter(session=>session.confirmed);
+  const people = new Map(grouping.groups.map(person=>[person.name,person.group]));
+  for (const session of counted) for (const row of session.rows) if (!people.has(row.name)) people.set(row.name,row.group);
+  const deductions = {'缺課':2,'遲到':1,'早退':1,'遲到及早退':2};
+  const latest = new Map();
+  const log = workstationSheet_(book,'學生差勤',['日期','時段','姓名','差勤','登錄時間']);
+  for (const [day,period,name,status] of log.getDataRange().getDisplayValues().slice(1))
+    if (day>=start && day<=end && people.has(name) && WORKSTATION_SESSIONS.includes(period))
+      latest.set(JSON.stringify([day,period,name]),{day,period,name,status});
+  const pending = [];
+  const leaves = book.getSheetByName('隊員差勤申請');
+  if (leaves) for (const [,name,day,period,type,,status] of leaves.getDataRange().getDisplayValues().slice(1))
+    if (status==='待確認' && day>=start && day<=end && people.has(name)) pending.push({name,day,period,type});
+  const students = [...people].map(([name,group]) => {
+    const scores = counted.map(session => {
+      const row = session.rows.find(item=>item.name===name);
+      return row ? {key:session.key,status:row.status,score:row.score,makeup:row.makeup} : null;
+    });
+    const taken = scores.filter(Boolean);
+    const average = taken.length ? Math.round(taken.reduce((sum,item)=>sum+item.score,0)/taken.length*100)/100 : null;
+    const details = [...latest.values()].filter(item=>item.name===name && deductions[item.status])
+      .sort((a,b)=>a.day<b.day?-1:a.day>b.day?1:0);
+    const deduction = details.reduce((sum,item)=>sum+deductions[item.status],0);
+    const perfect = deduction===0;
+    const semester = average===null ? null : Math.min(100,Math.max(0,Math.round((average-deduction+(perfect?bonus:0))*100)/100));
+    return {name,group,scores,average,deduction,details,perfect,bonus:perfect?bonus:0,semester,
+      pending:pending.filter(item=>item.name===name)};
+  }).sort((a,b)=>a.group<b.group?-1:a.group>b.group?1:a.name<b.name?-1:1);
+  return {start,end,bonus,
+    sessions:ordered.map(({key,date,event,confirmed,rows})=>({key,date,event,confirmed,count:rows.length,
+      tested:rows.filter(row=>EXAM_SCORED.includes(row.status)).length,
+      awaiting:rows.filter(row=>row.status==='待補測').length})),
+    students};
+}
+
+const EXAM_COLUMNS = ['測驗日期','項目','評分起日','評分迄日','滿分時間（百分秒）','扣1分間距（百分秒）','姓名','組別','狀態','原始時間（百分秒）','術科分數','差勤扣分','扣分後成績','備註','扣分明細','場次狀態','版本','更新時間','補測日期'];
+const EXAM_STATES = ['未測','有效','補測','待補測','作廢'];
+const EXAM_SCORED = ['有效','補測'];
+// 舊的成績紀錄表沒有「補測日期」欄：第一次讀取時補上欄名，原有資料不動。
+function workstationExamSheet_(book) {
+  const sheet = book.getSheetByName('成績紀錄');
+  if (sheet) {
+    if (sheet.getMaxColumns() < EXAM_COLUMNS.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), EXAM_COLUMNS.length-sheet.getMaxColumns());
+    const header = sheet.getRange(1,1,1,EXAM_COLUMNS.length).getDisplayValues()[0];
+    if (header.slice(0,-1).every((value,i)=>value.trim()===EXAM_COLUMNS[i]) && !header.at(-1).trim())
+      sheet.getRange(1,EXAM_COLUMNS.length).setValue(EXAM_COLUMNS.at(-1));
+  }
+  return workstationSheet_(book,'成績紀錄',EXAM_COLUMNS);
+}
 function workstationExam_(request, props) {
   const {date,event} = request;
   if (!workstationValidDate_(date) || !['climb','sprint'].includes(event)) return {error:'exam_invalid'};
   return workstationLocked_(() => {
     const id = props.getProperty('WORKSTATION_EXAM_BOOK_ID');
-    let sheet = id ? workstationSheet_(SpreadsheetApp.openById(id),'成績紀錄',EXAM_COLUMNS) : null;
+    let sheet = id ? workstationExamSheet_(SpreadsheetApp.openById(id)) : null;
     const all = (sheet ? sheet.getDataRange().getValues().slice(1) : []).map((row,i) => ({row,line:i+2}));
     const stored = all.filter(({row}) => row[0] === date && row[1] === event);
     // 新場次沿用同一項目最近一次場次的計分標準，不回到程式預設值。
@@ -1059,7 +1128,7 @@ function workstationExam_(request, props) {
     const other = [...names].filter(name=>!groups.some(person=>person.name===name));
     const missing = groups.filter(person=>!names.has(person.name)).map(person=>person.name);
     const eligible = stored.length ? stored.map(({row})=>({
-      name:row[6],group:row[7],status:row[8],time:row[9]||null,note:row[13]||''
+      name:row[6],group:row[7],status:row[8],time:row[9]||null,note:row[13]||'',makeup:String(row[18]||'')
     })) : groups.filter(person=>names.has(person.name) && (event==='sprint')===(person.group==='短距離'));
     const start = request.start ?? first?.[2] ?? date;
     const end = request.end ?? first?.[3] ?? date;
@@ -1089,22 +1158,23 @@ function workstationExam_(request, props) {
     for (const [i,person] of eligible.entries()) {
       const entry = writing ? request.entries[i] : person;
       if (!entry || entry.name!==person.name) return {error:'exam_invalid'};
-      const {status='未測', time=null, note=''} = entry;
-      if (!['未測','有效','待補測','作廢'].includes(status) ||
+      const {status='未測', time=null, note='', makeup=''} = entry;
+      if (!EXAM_STATES.includes(status) ||
           (time!==null && (!Number.isSafeInteger(time)||time<=0||time>8640000)) ||
-          (status==='有效'&&time===null) || typeof note!=='string' || note.length>300) return {error:'exam_invalid'};
+          (EXAM_SCORED.includes(status)&&time===null) || typeof note!=='string' || note.length>300 ||
+          (status==='補測' ? !workstationValidDate_(makeup) || makeup<date : makeup!=='')) return {error:'exam_invalid'};
       const historical = stored[i]?.row;
       const details = confirmed ? JSON.parse(historical[14]) : [...latest.values()].filter(item=>item.name===person.name && deductions[item.status]);
       const issues = confirmed ? [] : [...pending.values()].filter(item=>item.name===person.name)
         .map(item=>({...item,status:latest.get(JSON.stringify([item.day,item.period,item.name]))?.status||'未登錄'}));
       const deduction = confirmed ? historical[11] : details.reduce((sum,item)=>sum+deductions[item.status],0);
-      const score = confirmed ? historical[10] : status==='有效' ? Math.max(0,100-Math.ceil(Math.max(0,time-target)/step)) : null;
+      const score = confirmed ? historical[10] : EXAM_SCORED.includes(status) ? Math.max(0,100-Math.ceil(Math.max(0,time-target)/step)) : null;
       const total = score===null||score==='' ? null : Math.max(0,score-deduction);
-      rows.push({name:person.name,group:person.group,status,time,note,score,deduction,total,details,issues});
+      rows.push({name:person.name,group:person.group,status,time,note,makeup,score,deduction,total,details,issues});
     }
     if (!writing) return {date,event,start,end,target,step,revision,confirmed,rows,other,missing,rulesFrom};
     if (request.confirm && rows.some(row=>row.issues.length)) return {error:'exam_pending'};
-    if (request.confirm && !rows.some(row=>row.status==='有效')) return {error:'exam_invalid'};
+    if (request.confirm && !rows.some(row=>EXAM_SCORED.includes(row.status))) return {error:'exam_invalid'};
     if (!sheet) {
       const destination = SpreadsheetApp.create('西松自由車隊｜術科成績');
       sheet = destination.getSheets()[0].setName('成績紀錄');
@@ -1119,7 +1189,7 @@ function workstationExam_(request, props) {
     sheet.getRange(line,1,rows.length,EXAM_COLUMNS.length).setValues(rows.map(row=>[
       "'"+date,event,"'"+start,"'"+end,target,step,row.name,row.group,row.status,row.time??'',
       row.score??'',row.deduction,row.total??'',row.note?"'"+row.note:'',JSON.stringify(row.details),
-      request.confirm?'已確認':'草稿',next,at
+      request.confirm?'已確認':'草稿',next,at,row.makeup?"'"+row.makeup:''
     ]));
     return {revision:next,confirmed:Boolean(request.confirm),rows};
   });
@@ -1140,7 +1210,7 @@ function workstationExamSelf_(profile, props) {
     .map(row => ({
       date:String(row[0]), event:row[1], start:String(row[2]), end:String(row[3]),
       target:number(row[4]), step:number(row[5]), group:row[7], status:row[8], time:number(row[9]),
-      score:number(row[10]), deduction:number(row[11]) || 0, total:number(row[12]),
+      score:number(row[10]), deduction:number(row[11]) || 0, total:number(row[12]), makeup:String(row[18] || ''),
       details:parse(row[14]).filter(item => item && item.name === name)
         .map(item => ({day:item.day, period:item.period, status:item.status}))
     }))
