@@ -1368,17 +1368,24 @@ function parentChildren_(email, props) {
 }
 function parentAttendance_(request, props, cache) {
  if(request.action==='parent.login'){
-  if(typeof request.credential!=='string'||request.credential.length>12000)return {error:'invalid_request'};
-  const response=UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token='+encodeURIComponent(request.credential),{muteHttpExceptions:true});
-  if(response.getResponseCode()!==200)return {error:'forbidden'};
-  const user=JSON.parse(response.getContentText());
-  if(user.aud!==props.getProperty('GOOGLE_CLIENT_ID')||!['accounts.google.com','https://accounts.google.com'].includes(user.iss)||
-     ![true,'true'].includes(user.email_verified)||Number(user.exp)*1000<=Date.now()||typeof user.email!=='string')return {error:'forbidden'};
-  const email=user.email.toLowerCase(),children=parentChildren_(email,props);
+  let email;
+  if(typeof request.code==='string'){
+   // The existing workstation callback forwards only a matching parent PKCE flow.
+   email=workstationExchange_(request,props);
+  }else{
+   if(typeof request.credential!=='string'||!request.credential||request.credential.length>12000)return {error:'invalid_request'};
+   const response=UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token='+encodeURIComponent(request.credential),{muteHttpExceptions:true});
+   if(response.getResponseCode()!==200)return {error:'forbidden'};
+   const user=JSON.parse(response.getContentText());
+   if(user.aud!==props.getProperty('GOOGLE_CLIENT_ID')||!['accounts.google.com','https://accounts.google.com'].includes(user.iss)||
+      ![true,'true'].includes(user.email_verified)||Number(user.exp)*1000<=Date.now()||typeof user.email!=='string')return {error:'forbidden'};
+   email=user.email.toLowerCase();
+  }
+  const children=parentChildren_(email,props);
   if(!children.length)return {error:'parent_unmapped'};
   const session=Utilities.getUuid()+Utilities.getUuid();
   cache.put('parent:'+session,email,1800);
-  return {session,children};
+  return {session,children,email,expiresIn:1800};
  }
  const key=typeof request.session==='string'&&/^[a-f0-9-]{72}$/.test(request.session)?'parent:'+request.session:null;
  const email=key?cache.get(key):null;
