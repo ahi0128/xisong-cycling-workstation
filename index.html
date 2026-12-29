@@ -91,7 +91,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <nav id="workstationNav" aria-label="工作站功能">
 <div class="nav-group"><button data-view="home" hidden aria-pressed="false">待辦總覽</button></div>
 <div class="nav-group" role="group" aria-label="帳務"><span class="nav-label">帳務</span><button data-view="ledger" hidden aria-pressed="true">收支帳本</button><button data-view="dues" hidden aria-pressed="false">隊費繳納</button></div>
-<div class="nav-group" role="group" aria-label="隊務"><span class="nav-label">隊務</span><button id="openBrief" type="button" hidden>今日交接</button><button data-view="attendance" hidden aria-pressed="false">差勤</button><button data-view="contacts" hidden aria-pressed="false">通訊錄</button><button data-view="equipment" hidden aria-pressed="false">器材借用</button><button data-view="exams" hidden aria-pressed="false">術科成績</button><button id="openExamSelf" type="button" hidden>我的術科成績</button></div>
+<div class="nav-group" role="group" aria-label="隊務"><span class="nav-label">隊務</span><button id="openBrief" type="button" hidden>今日交接</button><button data-view="attendance" hidden aria-pressed="false">差勤</button><button data-view="contacts" hidden aria-pressed="false">通訊錄</button><button data-view="equipment" hidden aria-pressed="false">器材借用</button><button data-view="exams" hidden aria-pressed="false">術科成績</button><button id="openExamSelf" type="button" hidden>我的成績與差勤</button></div>
 <div class="nav-group" role="group" aria-label="訓練"><span class="nav-label">訓練</span><button id="openTrainingMode" type="button">訓練模式</button><button id="openTrainingPlan" type="button" hidden>全中運訓練規劃</button><button id="openWeeklyReport" type="button" hidden>我的週報</button><button id="openAlerts" type="button" hidden>選手警訊</button><button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></div>
 <div class="nav-group" role="group" aria-label="賽事"><span class="nav-label">賽事</span><button data-view="team" aria-pressed="false">車隊參賽</button><button data-view="domestic" aria-pressed="false">國內賽事</button><button data-view="international" aria-pressed="false">國際賽事</button></div>
 </nav>
@@ -2637,8 +2637,9 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 <script src="workstation-role.js?v=home-3"></script>
 <dialog id="examSelfDialog" aria-labelledby="examSelfTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
- <h2 id="examSelfTitle">我的術科成績</h2>
+ <h2 id="examSelfTitle">我的成績與差勤</h2>
  <p id="examSelfStatus" aria-live="polite"></p>
+ <button id="refreshExamSelf" type="button">重新整理我的成績與差勤</button>
  <div id="examSelfContent" class="weekly-table"></div>
 </dialog>
 <style>
@@ -2650,43 +2651,73 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 (() => {
  const $id=id=>document.getElementById(id);
  const dialog=$id('examSelfDialog'), status=$id('examSelfStatus'), content=$id('examSelfContent');
- const labels={climb:'中央社區爬坡',sprint:'土地公廟 300 公尺上坡衝刺'};
+ const labels={climb:'中央社區爬坡',sprint:'300 公尺上坡衝刺'};
  const seconds=value=>(value/100).toFixed(2);
- const clock=(value,event)=>value===null?'—':event==='climb'?Math.floor(value/6000)+':'+seconds(value%6000).padStart(5,'0'):seconds(value);
+ const clock=(value,event)=>value===null||value===undefined?'—':event==='climb'?Math.floor(value/6000)+':'+seconds(value%6000).padStart(5,'0'):seconds(value);
  const show=value=>value===null||value===undefined||value===''?'—':String(value);
+ const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
  let version=0;
- function render(results) {
-  content.replaceChildren();
-  if(!results.length){status.textContent='目前沒有已確認的術科成績。';return}
-  status.textContent='僅顯示教練已確認的場次。';
-  const table=document.createElement('table');
-  const head=table.createTHead().insertRow();
-  for(const name of ['測驗日期','項目','原始計時','術科分數','差勤扣分','扣分後成績'])head.append(Object.assign(document.createElement('th'),{textContent:name,scope:'col'}));
-  const body=table.createTBody();
-  for(const item of results) {
-   const tr=body.insertRow();
-   const valid=item.status==='有效'||item.status==='補測';
-   for(const value of [item.date+(item.status==='補測'&&item.makeup?'（'+item.makeup.slice(5).replace('-','/')+' 補測）':''),labels[item.event]||item.event,valid?clock(item.time,item.event):item.status,show(item.score),item.deduction?'−'+item.deduction:'0',show(item.total)]) tr.insertCell().textContent=value;
-   if(item.details.length) {
-    const extra=body.insertRow().insertCell();
-    extra.colSpan=6;
-    extra.textContent='扣分明細（'+item.start+' 至 '+item.end+'）：'+item.details.map(d=>[d.day,d.period,d.status].join(' ')).join('、');
-   }
-  }
-  content.append(table);
+ function table(headers,rows) {
+  const wrap=node('div','');wrap.style.overflowX='auto';
+  const el=document.createElement('table'), head=el.createTHead().insertRow();
+  for(const title of headers)head.append(Object.assign(node('th',title),{scope:'col'}));
+  const body=el.createTBody();
+  for(const values of rows){const tr=body.insertRow();for(const value of values)tr.insertCell().textContent=show(value);}
+  wrap.append(el);return wrap;
  }
- $id('openExamSelf').onclick=async()=>{
-  const current=++version;
-  content.replaceChildren();status.textContent='讀取中…';
-  dialog.showModal();
-  try{const result=await window.workstationRole.request('exam.self');if(current===version)render(result.results||[])}
-  catch(error){if(current===version)status.textContent=error.message}
- };
- dialog.addEventListener('close',()=>{version+=1;content.replaceChildren();status.textContent=''});
+ function render(data) {
+  content.replaceChildren();
+  const attendance=data.attendance;
+  content.append(node('h3','本學期差勤累計'));
+  if(data.attendanceError)content.append(node('p','差勤資料讀取失敗，請重新整理；目前不以 0 分代替。'));
+  else if(!attendance)content.append(node('p','個人差勤查詢尚待服務更新。'));
+  else{
+   content.append(node('p','統計期間：'+attendance.start+' 至 '+attendance.end+'；學期迄日：'+attendance.termEnd+'。'));
+   if(!attendance.summary.recordCount)content.append(node('p','目前期間尚無差勤紀錄，不能視為全勤。'));
+   else{
+    const c=attendance.summary.counts;
+    content.append(node('p','本學期截至今日累計扣分：−'+attendance.summary.deduction+' 分；本週截至今日：−'+attendance.weekly.deduction+' 分。'));
+    content.append(table(['到課','缺課','遲到','早退','遲到及早退','核准請假','未登錄'],
+     [[c['到課'],c['缺課'],c['遲到'],c['早退'],c['遲到及早退'],c['請假'],c['未登錄']]]));
+   }
+   content.append(node('p','缺課每時段扣 2 分，遲到、早退各扣 1 分；同時遲到及早退扣 2 分。核准請假不扣分，未登錄不推定為到課。'));
+   if(attendance.pending.length)content.append(node('p','有 '+attendance.pending.length+' 筆請假仍待審核，相關扣分暫計，待教練處理後更新。'));
+   const details=node('details','');details.append(node('summary','查看本學期出缺勤明細'));
+   if(attendance.rows.length)details.append(table(['日期','時段','差勤','扣分','請假事由／審核'],
+    attendance.rows.map(row=>[row.date,row.period,row.status,row.deduction?'−'+row.deduction:'0',row.pending?'請假待審核':row.reason||'—'])));
+   else details.append(node('p','尚無紀錄。'));
+   content.append(details);
+  }
+  content.append(node('h3','已確認術科測驗成績'));
+  const results=Array.isArray(data.results)?data.results:[];
+  if(!results.length)content.append(node('p','目前沒有已確認的術科成績。'));
+  else for(const item of results) {
+   const section=node('section',''), valid=item.status==='有效'||item.status==='補測';
+   section.append(node('h4',item.date+'｜'+(labels[item.event]||item.event)));
+   section.append(table(['狀態','原始計時','術科分數','該次差勤扣分','扣分後成績'],
+    [[item.status,valid?clock(item.time,item.event):'—',item.score,item.deduction?'−'+item.deduction:'0',item.total]]));
+   section.append(node('p','該次差勤統計：'+item.start+' 至 '+item.end+(item.makeup?'；補測日期：'+item.makeup:'')+'。'));
+   if(Array.isArray(item.details)&&item.details.length){
+    const details=node('details','');details.append(node('summary','查看該次差勤扣分明細'),table(['日期','時段','差勤'],item.details.map(row=>[row.day,row.period,row.status])));section.append(details);
+   }
+   content.append(section);
+  }
+  content.append(node('p','測驗成績保留教練確認時的差勤扣分。本學期目前累計另列，不再重複扣入舊測驗成績；此頁不是學期總成績。'));
+  status.textContent='已讀取本人成績與差勤。';
+ }
+ async function load() {
+  const current=++version;content.replaceChildren();status.textContent='正在讀取本人成績與差勤…';
+  try{const data=await window.workstationRole.request('exam.self');if(current===version)render(data);}
+  catch(error){if(current===version)status.textContent=error.message;}
+ }
+ $id('openExamSelf').onclick=()=>{dialog.showModal();void load();};
+ $id('refreshExamSelf').onclick=()=>void load();
+ dialog.addEventListener('close',()=>{version+=1;content.replaceChildren();status.textContent='';});
  document.addEventListener('workstation-role-changed',()=>{
   const allowed=Boolean(window.workstationRole?.can('exam.self'));
   $id('openExamSelf').hidden=!allowed;
-  if(!allowed&&dialog.open)dialog.close();
+  version+=1;content.replaceChildren();status.textContent='';
+  if(dialog.open)dialog.close();
  });
 })();
 </script>
