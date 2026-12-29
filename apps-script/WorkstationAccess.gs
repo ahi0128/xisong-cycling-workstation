@@ -1420,7 +1420,13 @@ function parentAttendance_(request, props, cache) {
    reasons.set(JSON.stringify([row[1],row[2],row[3]]),row[5]);
  }
  const penalties={'缺課':2,'遲到':1,'早退':1,'遲到及早退':2};
- return {weekStart,weekEnd,children:children.map(name=>{
+ const trainingSheet=book.getSheetByName('家長課表公告');
+ const training=trainingSheet && trainingSheet.getLastRow()>1
+  ? trainingSheet.getRange(2,1,trainingSheet.getLastRow()-1,7).getDisplayValues()
+    .filter(([from,to,,group,day])=>from===weekStart&&to===weekEnd&&group&&day>=from&&day<=to)
+    .map(row=>row.slice(3))
+  : [];
+ return {weekStart,weekEnd,training,children:children.map(name=>{
   const rows=[...latest.values()].filter(r=>r.name===name).sort((a,b)=>a.date.localeCompare(b.date)||a.period.localeCompare(b.period))
    .map(r=>({date:r.date,period:r.period,status:r.status,reason:r.status==='請假'?(reasons.get(JSON.stringify([name,r.date,r.period]))||'未填寫'):'',deduction:penalties[r.status]||0}));
   let exams=[],examError=false;
