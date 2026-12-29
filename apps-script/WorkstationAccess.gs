@@ -33,6 +33,8 @@ function doPost(event) {
     if (request.action === 'alerts.ingest') return workstationJson_(alertsIngest_(request, props));
     if (body.length > 32000 && request.action !== 'weekly.stage') return workstationJson_({error:'invalid_request'});
     const cache = CacheService.getScriptCache();
+    if (['parent.login','parent.attendance','parent.logout'].includes(request.action))
+      return workstationJson_(parentAttendance_(request, props, cache));
     if (request.action === 'login') {
       const email = workstationExchange_(request, props);
       const profile = workstationProfile_(email, props);
@@ -1227,4 +1229,58 @@ function alertsCoach_(request, props, email) {
     .sort((a,b) => (a.status === '已處理') - (b.status === '已處理') || (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) ||
       (a.level === 'high' ? 0 : 1) - (b.level === 'high' ? 0 : 1));
   return {alerts, latest:alerts.reduce((max, item) => item.date > max ? item.date : max, '')};
+}
+
+function parentChildren_(email, props) {
+ const book=SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+ const sheet=book.getSheetByName('家長帳號對照');
+ if(!sheet)return [];
+ return [...new Set(sheet.getDataRange().getDisplayValues().slice(1)
+  .filter(row=>row[0].trim().toLowerCase()===email&&row[2]==='啟用')
+  .map(row=>row[1].trim()).filter(Boolean))];
+}
+function parentAttendance_(request, props, cache) {
+ if(request.action==='parent.login'){
+  if(typeof request.credential!=='string'||request.credential.length>12000)return {error:'invalid_request'};
+  const response=UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token='+encodeURIComponent(request.credential),{muteHttpExceptions:true});
+  if(response.getResponseCode()!==200)return {error:'forbidden'};
+  const user=JSON.parse(response.getContentText());
+  if(user.aud!==props.getProperty('GOOGLE_CLIENT_ID')||!['accounts.google.com','https://accounts.google.com'].includes(user.iss)||
+     ![true,'true'].includes(user.email_verified)||Number(user.exp)*1000<=Date.now()||typeof user.email!=='string')return {error:'forbidden'};
+  const email=user.email.toLowerCase(),children=parentChildren_(email,props);
+  if(!children.length)return {error:'parent_unmapped'};
+  const session=Utilities.getUuid()+Utilities.getUuid();
+  cache.put('parent:'+session,email,1800);
+  return {session,children};
+ }
+ const key=typeof request.session==='string'&&/^[a-f0-9-]{72}$/.test(request.session)?'parent:'+request.session:null;
+ const email=key?cache.get(key):null;
+ if(!email)return {error:'sign_in_required'};
+ if(request.action==='parent.logout'){cache.remove(key);return {ok:true};}
+ const children=parentChildren_(email,props);
+ if(!children.length)return {error:'parent_unmapped'};
+ const today=Utilities.formatDate(new Date(),'Asia/Taipei','yyyy-MM-dd');
+ const start=new Date(today+'T00:00:00Z');
+ start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
+ const weekStart=start.toISOString().slice(0,10);
+ start.setUTCDate(start.getUTCDate()+6);
+ const weekEnd=start.toISOString().slice(0,10);
+ const book=SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+ const latest=new Map();
+ const log=book.getSheetByName('學生差勤');
+ for(const [date,period,name,status] of log?log.getDataRange().getDisplayValues().slice(1):[]){
+  if(children.includes(name)&&date>=weekStart&&date<=weekEnd&&WORKSTATION_ATTENDANCE.includes(status))
+   latest.set(JSON.stringify([name,date,period]),{date,period,name,status:status||'未登錄'});
+ }
+ const reasons=new Map(),leave=book.getSheetByName('隊員差勤申請');
+ for(const row of leave?leave.getDataRange().getDisplayValues().slice(1):[]){
+  if(children.includes(row[1])&&row[2]>=weekStart&&row[2]<=weekEnd&&row[4]==='請假'&&row[6]==='已確認')
+   reasons.set(JSON.stringify([row[1],row[2],row[3]]),row[5]);
+ }
+ const penalties={'缺課':2,'遲到':1,'早退':1,'遲到及早退':2};
+ return {weekStart,weekEnd,children:children.map(name=>{
+  const rows=[...latest.values()].filter(r=>r.name===name).sort((a,b)=>a.date.localeCompare(b.date)||a.period.localeCompare(b.period))
+   .map(r=>({date:r.date,period:r.period,status:r.status,reason:r.status==='請假'?(reasons.get(JSON.stringify([name,r.date,r.period]))||'未填寫'):'',deduction:penalties[r.status]||0}));
+  return {name,rows,deduction:rows.reduce((sum,r)=>sum+r.deduction,0)};
+ })};
 }
