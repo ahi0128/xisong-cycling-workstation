@@ -77,7 +77,7 @@ function doPost(event) {
       const opening = book.getSheetByName('月結').getRange('B2').getValue();
       return workstationJson_({values, opening});
     }
-    if (request.action === 'exam.self') return workstationJson_(workstationExamSelf_(profile, props));
+    if (request.action === 'exam.self') return workstationJson_(workstationStudentProgress_(profile, props));
     if (request.action === 'alerts.read' || request.action === 'alerts.resolve')
       return workstationJson_(alertsCoach_(request, props, email));
     if (request.action === 'exam.overview') return workstationJson_(workstationExamOverview_(request, props));
@@ -1196,6 +1196,56 @@ function workstationExam_(request, props) {
 }
 
 // 隊員只讀取「已確認」場次中自己姓名的成績；草稿、他人成績與教練備註都不回傳。
+function workstationStudentProgress_(profile, props) {
+  const result = workstationExamSelf_(profile, props);
+  if (result.error) return result;
+  try { result.attendance = workstationAttendanceSelf_(profile, props); }
+  catch (_) { result.attendanceError = true; }
+  return result;
+}
+
+function workstationAttendanceSelf_(profile, props) {
+  const name = String(profile.name || '').trim();
+  if (!name) throw new Error('Missing student identity');
+  const today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  const year = Number(today.slice(0,4)), month = Number(today.slice(5,7));
+  const start = month >= 9 ? year+'-09-01' : month === 1 ? (year-1)+'-09-01' : year+'-02-01';
+  const termEnd = month >= 9 ? (year+1)+'-01-31' : month === 1 ? year+'-01-31' : year+'-08-31';
+  const monday = new Date(today+'T00:00:00Z');
+  monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+  const weekStart = monday.toISOString().slice(0,10);
+  monday.setUTCDate(monday.getUTCDate()+6);
+  const weekEnd = monday.toISOString().slice(0,10);
+  const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+  const log = workstationSheet_(book,'學生差勤',['日期','時段','姓名','差勤','登錄時間']);
+  const latest = new Map();
+  for (const [day,period,student,status] of log.getDataRange().getDisplayValues().slice(1)) {
+    if (String(student).trim() !== name || !workstationValidDate_(day) || day<start || day>today ||
+        !WORKSTATION_SESSIONS.includes(period) || !WORKSTATION_ATTENDANCE.includes(status)) continue;
+    latest.set(JSON.stringify([day,period]), {date:day,period,status:status||'未登錄'});
+  }
+  // Coach-approved leave takes precedence over an uninformed absence entry.
+  const requests = new Map(), leave = book.getSheetByName('隊員差勤申請');
+  if (leave) for (const [,student,day,period,type,reason,state] of leave.getDataRange().getDisplayValues().slice(1)) {
+    if (String(student).trim() !== name || type!=='請假' || !workstationValidDate_(day) ||
+        day<start || day>today || !WORKSTATION_SESSIONS.includes(period)) continue;
+    requests.set(JSON.stringify([day,period]), {date:day,period,state,reason});
+  }
+  for (const [key,request] of requests) if (request.state==='已確認')
+    latest.set(key,{date:request.date,period:request.period,status:'請假',reason:request.reason});
+  const penalties={'缺課':2,'遲到':1,'早退':1,'遲到及早退':2};
+  const rows=[...latest.values()].sort((a,b)=>a.date.localeCompare(b.date)||WORKSTATION_SESSIONS.indexOf(a.period)-WORKSTATION_SESSIONS.indexOf(b.period))
+    .map(row=>({...row,deduction:penalties[row.status]||0,pending:requests.get(JSON.stringify([row.date,row.period]))?.state==='待確認'}));
+  const count = list => {
+    const counts={'到課':0,'缺課':0,'遲到':0,'早退':0,'遲到及早退':0,'請假':0,'未登錄':0};
+    for (const row of list) counts[row.status]=(counts[row.status]||0)+1;
+    return {counts,deduction:list.reduce((sum,row)=>sum+row.deduction,0),recordCount:list.length};
+  };
+  const weekly=rows.filter(row=>row.date>=weekStart && row.date<=weekEnd);
+  const pending=[...requests.values()].filter(row=>row.state==='待確認').map(({date,period})=>({date,period}));
+  return {start,end:today,termEnd,asOf:today,weekStart,weekEnd,rows,summary:count(rows),weekly:count(weekly),pending};
+}
+
 function workstationExamSelf_(profile, props) {
   const name = String(profile.name || '').trim();
   if (!name) return {error:'exam_identity'};
