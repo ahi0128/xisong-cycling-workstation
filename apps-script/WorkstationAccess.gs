@@ -1358,6 +1358,8 @@ function parentAttendance_(request, props, cache) {
  return {weekStart,weekEnd,children:children.map(name=>{
   const rows=[...latest.values()].filter(r=>r.name===name).sort((a,b)=>a.date.localeCompare(b.date)||a.period.localeCompare(b.period))
    .map(r=>({date:r.date,period:r.period,status:r.status,reason:r.status==='請假'?(reasons.get(JSON.stringify([name,r.date,r.period]))||'未填寫'):'',deduction:penalties[r.status]||0}));
-  return {name,rows,deduction:rows.reduce((sum,r)=>sum+r.deduction,0)};
+  let exams=[],examError=false;
+  try{exams=workstationExamSelf_({name},props).results||[];}catch(_){examError=true;}
+  return {name,rows,deduction:rows.reduce((sum,r)=>sum+r.deduction,0),exams,examError};
  })};
 }
