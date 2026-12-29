@@ -84,6 +84,7 @@
   return result;
  }
  async function start() {
+  if(window.xisongLineBrowser){feedback('請複製上方網址，改用 Safari 或 Chrome 登入。','ledgerSource','error');return;}
   const verifier = random();
   const state = random();
   sessionStorage.setItem(storageKey,JSON.stringify({state,verifier,created:Date.now()}));
@@ -99,6 +100,7 @@
  control.hidden=false;
  control.onclick=()=>start().catch(error=>feedback(error.message,'ledgerSource','error'));
  async function restore() {
+  if(window.xisongLineBrowser){feedback('LINE 內無法正常登入，請改用 Safari 或 Chrome。','ledgerSource','error');return;}
   const params = new URLSearchParams(location.search);
   if (!params.has('code') && !params.has('error')) return;
   const saved = sessionStorage.getItem(storageKey);
