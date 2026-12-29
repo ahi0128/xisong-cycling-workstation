@@ -1233,6 +1233,13 @@ function alertsCoach_(request, props, email) {
 
 function parentChildren_(email, props) {
  const book=SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+ const accounts=JSON.parse(props.getProperty('WORKSTATION_ROLES')||'{}');
+ const account=Object.prototype.hasOwnProperty.call(accounts,email)?accounts[email]:null;
+ const role=typeof account==='string'?account:account?.role;
+ if(role==='coach'||role==='assistant'){
+  const roster=workstationSheet_(book,'隊費固定名單',['姓名','年級']);
+  return [...new Set(roster.getDataRange().getDisplayValues().slice(1).map(row=>row[0].trim()).filter(Boolean))];
+ }
  const sheet=book.getSheetByName('家長帳號對照');
  if(!sheet)return [];
  return [...new Set(sheet.getDataRange().getDisplayValues().slice(1)
