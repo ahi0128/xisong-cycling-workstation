@@ -224,10 +224,25 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 </form>
 </section>
 <section id="exams" hidden>
+<div class="card" id="examOverviewCard" hidden>
+<h2>學期總覽</h2>
+<p>學期成績 = 已確認場次的術科分數平均（補測以補測成績計；未測、待補測、作廢以 0 分計）− 期間差勤扣分 + 全勤加分，介於 0 至 100 分。全勤指期間沒有缺課、遲到、早退，請假不影響。草稿場次不列入計算。</p>
+<div style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap">
+<label>起日<input id="ovStart" type="date" required></label>
+<label>迄日<input id="ovEnd" type="date" required></label>
+<label>全勤加分<input id="ovBonus" type="number" min="0" max="100" step="1" value="15" required style="width:5rem"></label>
+<label>組別<select id="ovGroup"><option value="">全部</option><option>短距離</option><option>中長距離</option><option>公路</option></select></label>
+<button id="ovLoad" type="button" class="primary">產生總覽</button>
+<button id="ovCsv" type="button" hidden>下載 CSV</button>
+</div>
+<p id="ovStatus" role="status"></p>
+<div id="ovSessions" class="ov-sessions"></div>
+<div style="overflow-x:auto"><table id="ovTable"></table></div>
+</div>
 <div class="card">
 <h2>術科成績</h2>
 <div style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap">
-<p>查閱舊成績時，請選擇原測驗日期與項目，再按「開啟場次」。輸入後請按「儲存草稿」或「確認成績」。</p><label>測驗日期<input id="examDate" type="date" required></label>
+<p>查閱舊成績時，請選擇原測驗日期與項目，再按「開啟場次」（或點上方學期總覽的場次）。輸入後請按「儲存草稿」或「確認成績」。缺考的同學先標「待補測」；補測後把狀態改成「補測」，填補測計時與補測日期，分數用原場次的計分標準計算。已確認的場次須先解除鎖定才能登錄補測。</p><label>測驗日期<input id="examDate" type="date" required></label>
 <label>測驗項目<select id="examEvent"><option value="climb">中央社區爬坡</option><option value="sprint">土地公廟 300 公尺上坡衝刺</option></select></label>
 <button id="examOpen" type="button" class="primary">開啟場次</button>
 </div>
@@ -258,8 +273,19 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 #exams th,#exams td{text-align:left;border-bottom:1px solid #d4dfed;padding:.55rem;white-space:nowrap}
 #examRows td:nth-child(3) input{width:7rem}
 #examRows td:last-child input{width:11rem}
+.exam-makeup{display:block;margin-top:.3rem;font-size:.85rem}.exam-makeup[hidden]{display:none}
+.exam-makeup input{width:auto;font-size:.85rem}
 #exams summary{cursor:pointer}
 #examStatus[data-result="error"]{color:#a52323}
+#examOverviewCard{margin-bottom:1.25rem;padding-bottom:1rem;border-bottom:2px solid #d4dfed}
+.ov-sessions{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0 .8rem}
+.ov-sessions button{min-height:2.3rem;padding:.3rem .65rem}
+.ov-sessions button[data-draft]{border-style:dashed;color:#7a4b00}
+#ovTable td.num,#ovTable th.num{text-align:right}
+#ovTable td.final{font-weight:700;font-size:1.05rem}
+#ovTable .warn{color:#a52323;font-weight:700}
+#ovTable details div{white-space:normal;font-size:.9rem}
+#ovStatus[data-result="error"]{color:#a52323}
 </style>
 <section id="equipment" hidden>
 <h2>器材借用</h2>
@@ -2639,8 +2665,8 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
   const body=table.createTBody();
   for(const item of results) {
    const tr=body.insertRow();
-   const valid=item.status==='有效';
-   for(const value of [item.date,labels[item.event]||item.event,valid?clock(item.time,item.event):item.status,show(item.score),item.deduction?'−'+item.deduction:'0',show(item.total)]) tr.insertCell().textContent=value;
+   const valid=item.status==='有效'||item.status==='補測';
+   for(const value of [item.date+(item.status==='補測'&&item.makeup?'（'+item.makeup.slice(5).replace('-','/')+' 補測）':''),labels[item.event]||item.event,valid?clock(item.time,item.event):item.status,show(item.score),item.deduction?'−'+item.deduction:'0',show(item.total)]) tr.insertCell().textContent=value;
    if(item.details.length) {
     const extra=body.insertRow().insertCell();
     extra.colSpan=6;
@@ -2673,7 +2699,8 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
  const ruleLine=()=>scene.date+' ｜ '+labels[scene.event]+'｜'+clock(scene.target,scene.event)+' 滿分，超時每 '+seconds(scene.step)+' 秒扣 1 分'
   +(scene.confirmed?'（已確認，成績已鎖定）':'');
  const markDirty=()=>{if(scene&&!scene.confirmed&&!dirty){dirty=true;report('有尚未儲存的變更，分數已依目前設定重新計算。')}};
- const states=['未測','有效','待補測','作廢'];
+ const states=['未測','有效','補測','待補測','作廢'];
+ const scored=status=>status==='有效'||status==='補測';
  const labels={climb:'中央社區爬坡',sprint:'土地公廟 300 公尺上坡衝刺'};
  const report=(message,error=false)=>{status.textContent=message;status.dataset.result=error?'error':''};
  const seconds=value=>(value/100).toFixed(2);
@@ -2710,7 +2737,13 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
    state.setAttribute('aria-label',row.name+' 測驗狀態');
    state.replaceChildren(...states.map(value=>new Option(value,value)));
    state.value=row.status;state.disabled=scene.confirmed;
-   cell(tr,time);cell(tr,state);
+   const makeup=document.createElement('input');
+   makeup.type='date';makeup.min=scene.date;makeup.value=row.makeup||'';makeup.disabled=scene.confirmed;
+   makeup.setAttribute('aria-label',row.name+' 補測日期');makeup.title='補測日期';
+   const makeupLabel=document.createElement('label');makeupLabel.className='exam-makeup';
+   makeupLabel.append('補測日 ',makeup);
+   const showMakeup=()=>{makeupLabel.hidden=row.status!=='補測';makeup.required=row.status==='補測'};
+   cell(tr,time);cell(tr,state).append(makeupLabel);showMakeup();
    const score=cell(tr,'—');
    const detail=document.createElement('details');
    const summary=document.createElement('summary');
@@ -2733,7 +2766,7 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
    const note=input(row.name+' 備註',row.note,300);note.disabled=scene.confirmed;
    cell(tr,note);
    const update=()=>{
-    const value=scene.confirmed ? row.score : row.status==='有效'&&row.time!==null
+    const value=scene.confirmed ? row.score : scored(row.status)&&row.time!==null
      ? Math.max(0,100-Math.ceil(Math.max(0,row.time-scene.target)/scene.step)) : null;
     score.textContent=value??'—';
     total.textContent=scene.confirmed?row.total??'—':value===null?'—':Math.max(0,value-row.deduction);
@@ -2743,10 +2776,12 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
     row.time=parse(time.value);
     time.setCustomValidity(time.value&&!row.time?'請輸入有效計時。':'');
     if(row.time&&row.status==='未測'){state.value='有效';row.status='有效'}
+    if(row.time&&row.status==='待補測'){state.value='補測';row.status='補測';showMakeup()}
     if(!time.value&&row.status==='有效'){state.value='未測';row.status='未測'}
     update();
    };
-   state.onchange=()=>{markDirty();row.status=state.value;update()};
+   state.onchange=()=>{markDirty();row.status=state.value;if(row.status!=='補測')row.makeup='';else makeup.value=row.makeup||'';showMakeup();update()};
+   makeup.oninput=()=>{markDirty();row.makeup=makeup.value};
    note.oninput=()=>{markDirty();row.note=note.value};
    update();
   }
@@ -2850,14 +2885,103 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
   const finalize=e.submitter===$('examConfirm');
   return run(async()=>{
    const rules=settings();
-   if(scene.rows.some(row=>row.status==='有效'&&!row.time))throw Error('有效成績須有原始計時。');
+   if(scene.rows.some(row=>scored(row.status)&&!row.time))throw Error('有效或補測成績須有原始計時。');
+   if(scene.rows.some(row=>row.status==='補測'&&(!row.makeup||row.makeup<scene.date)))throw Error('補測成績須填補測日期（不可早於測驗日）。');
    if(finalize&&!confirm('確認本場次成績？確認後會鎖定計分標準和分數。'))return;
    const result=await window.workstationRole.request('exam.save',{
     date:scene.date,event:scene.event,revision:scene.revision,...rules,confirm:finalize,
-    entries:scene.rows.map(({name,status,time,note})=>({name,status,time,note}))
+    entries:scene.rows.map(({name,status,time,note,makeup})=>({name,status,time,note,makeup:status==='補測'?makeup||'':''}))
    });
    show({...scene,...rules,...result});report(scene.date+'｜'+labels[scene.event]+'｜'+(finalize?'成績已確認並鎖定。':'草稿已存入雲端。'));
   });
+ };
+})();
+(() => {
+ // 學期總覽（教練）：彙整已確認場次，算出學期成績。
+ const card=$('ovTable').closest('.card'), status=$('ovStatus');
+ const short={climb:'爬坡',sprint:'衝刺'}, full={climb:'中央社區爬坡',sprint:'土地公廟 300 公尺上坡衝刺'};
+ let data=null;
+ const say=(text,error=false)=>{status.textContent=text;status.dataset.result=error?'error':''};
+ const fmt=value=>value===null||value===undefined?'—':String(Math.round(value*100)/100);
+ (function defaults(){
+  const [y,m]=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date()).split('-').map(Number);
+  const [start,end]=m>=8?[y+'-09-01',(y+1)+'-01-21']:m===1?[(y-1)+'-09-01',y+'-01-21']:[y+'-02-01',y+'-07-15'];
+  $('ovStart').value=start;$('ovEnd').value=end;
+ })();
+ document.addEventListener('workstation-role-changed',()=>{
+  card.hidden=!window.workstationRole?.can('exam.overview');
+  if(card.hidden){data=null;$('ovTable').replaceChildren();$('ovSessions').replaceChildren();$('ovCsv').hidden=true;say('')}
+ });
+ const visible=()=>data.students.filter(student=>!$('ovGroup').value||student.group===$('ovGroup').value);
+ const counted=()=>data.sessions.filter(session=>session.confirmed);
+ const scoreText=item=>!item?'—':item.status==='有效'?String(item.score):item.status==='補測'?item.score+'（補 '+(item.makeup||'').slice(5).replace('-','/')+'）':item.status+' 0';
+ function render(){
+  const sessions=counted();
+  const chips=$('ovSessions');chips.replaceChildren();
+  for(const session of data.sessions){
+   const chip=document.createElement('button');chip.type='button';
+   chip.textContent=session.date.slice(5).replace('-','/')+' '+short[session.event]+(session.confirmed?'｜已確認 ':'｜草稿（不列入）')+session.tested+'/'+session.count+' 人';
+   if(!session.confirmed)chip.dataset.draft='';
+   chip.title='開啟 '+session.date+' '+full[session.event]+' 場次';
+   chip.onclick=()=>{$('examDate').value=session.date;$('examEvent').value=session.event;$('examOpen').click();$('examSetup').scrollIntoView({behavior:'smooth'})};
+   chips.append(chip);
+  }
+  const table=$('ovTable');table.replaceChildren();
+  const head=table.createTHead().insertRow();
+  const th=(text,num)=>{const cell=document.createElement('th');cell.textContent=text;cell.scope='col';if(num)cell.className='num';head.append(cell)};
+  th('姓名');th('組別');for(const session of sessions)th(session.date.slice(5).replace('-','/')+' '+short[session.event],true);
+  th('術科平均',true);th('差勤扣分',true);th('全勤加分',true);th('學期成績',true);
+  const body=table.createTBody();
+  for(const student of visible()){
+   const tr=body.insertRow();
+   tr.insertCell().textContent=student.name;tr.insertCell().textContent=student.group;
+   for(const session of sessions){
+    const item=student.scores.find(score=>score?.key===session.key);
+    const td=tr.insertCell();td.className='num';td.textContent=scoreText(item);
+    if(item&&!['有效','補測'].includes(item.status))td.classList.add('warn');
+   }
+   const avg=tr.insertCell();avg.className='num';avg.textContent=fmt(student.average);
+   const ded=tr.insertCell();ded.className='num';
+   const detail=document.createElement('details');
+   const summary=document.createElement('summary');summary.textContent=student.deduction?'−'+student.deduction:'0';
+   if(student.pending.length){summary.append('・待審');summary.classList.add('warn')}
+   detail.append(summary);
+   for(const item of student.details){const line=document.createElement('div');line.textContent=item.day+' '+item.period+' '+item.status;detail.append(line)}
+   for(const item of student.pending){const line=document.createElement('div');line.className='warn';line.textContent=item.day+' '+item.period+' '+item.type+'待審';detail.append(line)}
+   if(!student.details.length&&!student.pending.length)detail.append('期間沒有扣分紀錄');
+   ded.append(detail);
+   const bonus=tr.insertCell();bonus.className='num';bonus.textContent=student.bonus?'+'+student.bonus:'0';
+   const final=tr.insertCell();final.className='num final';final.textContent=student.semester===null?'無已確認場次':fmt(student.semester);
+  }
+  const drafts=data.sessions.length-sessions.length;
+  const awaiting=sessions.reduce((sum,session)=>sum+(session.awaiting||0),0);
+  const pending=visible().filter(student=>student.pending.length).length;
+  say([data.start+' 至 '+data.end+'｜已確認 '+sessions.length+' 場',drafts&&drafts+' 場草稿未列入，請先確認',awaiting&&awaiting+' 人次待補測（目前以 0 分計）',pending&&pending+' 位有待審請假，處理後差勤扣分可能改變'].filter(Boolean).join('｜'),Boolean(drafts||pending||awaiting));
+  $('ovCsv').hidden=false;
+ }
+ $('ovGroup').onchange=()=>{if(data)render()};
+ $('ovLoad').onclick=async()=>{
+  const start=$('ovStart').value,end=$('ovEnd').value,bonus=Number($('ovBonus').value);
+  if(!start||!end||start>end){say('請確認起訖日。',true);return}
+  if(!Number.isFinite(bonus)||bonus<0||bonus>100){say('全勤加分請填 0 至 100。',true);return}
+  $('ovLoad').disabled=true;say('彙整中…');
+  try{data=await window.workstationRole.request('exam.overview',{start,end,bonus});render()}
+  catch(error){say(error.message,true)}
+  finally{$('ovLoad').disabled=false}
+ };
+ $('ovCsv').onclick=()=>{
+  const sessions=counted();
+  const quote=value=>'"'+String(value??'').replaceAll('"','""')+'"';
+  const lines=[['姓名','組別',...sessions.map(session=>session.date+' '+full[session.event]),'術科平均','差勤扣分','全勤加分','學期成績','扣分明細','待審請假'].map(quote).join(',')];
+  for(const student of visible())lines.push([student.name,student.group,
+   ...sessions.map(session=>scoreText(student.scores.find(score=>score?.key===session.key))),
+   fmt(student.average),student.deduction,student.bonus,student.semester===null?'':fmt(student.semester),
+   student.details.map(item=>item.day+' '+item.period+' '+item.status).join('；'),
+   student.pending.map(item=>item.day+' '+item.period+' '+item.type).join('；')].map(quote).join(','));
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'}));
+  link.download='術科學期成績_'+data.start+'_'+data.end+($('ovGroup').value?'_'+$('ovGroup').value:'')+'.csv';
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
  };
 })();
 </script>

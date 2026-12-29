@@ -11,22 +11,26 @@ function sheet(rows) {
   rows,
   getDataRange: () => ({getValues: () => rows.map(r => [...r]), getDisplayValues: () => rows.map(r => r.map(String))}),
   getRange: (r, c, h = 1, w = 1) => ({
-   getDisplayValues: () => rows.slice(r - 1, r - 1 + h).map(row => row.slice(c - 1, c - 1 + w).map(String)),
+   setValue: value => { rows[r - 1] = rows[r - 1] || []; rows[r - 1][c - 1] = value; },
+   getDisplayValues: () => rows.slice(r - 1, r - 1 + h).map(row => Array.from({length: w}, (_, j) => String(row[c - 1 + j] ?? ''))),
    setValues: values => values.forEach((line, i) => {
     rows[r - 1 + i] = rows[r - 1 + i] || [];
-    line.forEach((value, j) => { rows[r - 1 + i][c - 1 + j] = value; });
+    // Like Sheets, a leading apostrophe only marks the value as text.
+    line.forEach((value, j) => { rows[r - 1 + i][c - 1 + j] = typeof value === 'string' && value.startsWith("'") ? value.slice(1) : value; });
    })
   }),
   getLastRow: () => rows.length,
-  getMaxRows: () => 1000
+  getMaxRows: () => 1000,
+  getMaxColumns: () => 26,
+  insertColumnsAfter() {}
  };
 }
 
-function setup(examRows) {
+function setup(examRows, {oldHeader = false} = {}) {
  const context = {};
  vm.createContext(context);
  vm.runInContext(source, context);
- const header = vm.runInContext('EXAM_COLUMNS', context);
+ const header = vm.runInContext('EXAM_COLUMNS', context).slice(0, oldHeader ? -1 : undefined);
  const exams = sheet([header, ...examRows]);
  const team = {
   '隊費固定名單': sheet([['姓名', '年級'], ['甲', '2'], ['乙', '2']]),
@@ -40,7 +44,7 @@ function setup(examRows) {
  };
  context.Utilities = {getUuid: () => 'rev'};
  const props = {getProperty: key => ({WORKSTATION_EXAM_BOOK_ID: 'exam', WORKSTATION_BOOK_ID: 'team'})[key]};
- return {exam: request => context.workstationExam_(request, props)};
+ return {exam: request => context.workstationExam_(request, props), exams};
 }
 
 const saved = (date, event, target, step) =>
@@ -95,4 +99,28 @@ test('only the coach role may unlock', () => {
  vm.runInContext(source, context);
  const access = vm.runInContext('WORKSTATION_ACCESS', context);
  assert.deepEqual(Object.keys(access).filter(role => access[role].includes('exam.unlock')), ['coach']);
+});
+
+test('補測 needs a time and a make-up date on or after the test day, and scores with the session rules', () => {
+ const {exam} = setup([]);
+ const base = {action: 'exam.save', date: '2026-12-14', event: 'climb', revision: '', target: 60000, step: 1000, start: '2026-12-01', end: '2026-12-14'};
+ const entries = makeup => [{name: '甲', status: '補測', time: 65000, note: '', makeup}, {name: '乙', status: '待補測', time: null, note: ''}];
+ assert.equal(exam({...base, entries: entries('')}).error, 'exam_invalid');
+ assert.equal(exam({...base, entries: entries('2026-12-10')}).error, 'exam_invalid');
+ assert.equal(exam({...base, entries: [{name: '甲', status: '有效', time: 65000, note: '', makeup: '2026-12-20'}, entries('')[1]]}).error, 'exam_invalid');
+ const saved = exam({...base, entries: entries('2026-12-20')});
+ assert.equal(saved.rows[0].score, 95);
+ assert.equal(saved.rows[0].makeup, '2026-12-20');
+ assert.equal(saved.rows[1].score, null);
+ const reopened = exam({action: 'exam.read', date: '2026-12-14', event: 'climb'});
+ assert.deepEqual([reopened.rows[0].status, reopened.rows[0].makeup], ['補測', '2026-12-20']);
+});
+
+test('an older 成績紀錄 sheet gets the 補測日期 header added without touching data', () => {
+ const old = [...saved('2026-12-03', 'climb', 63000, 500)];
+ const {exam, exams} = setup([old], {oldHeader: true});
+ const result = exam({action: 'exam.read', date: '2026-12-03', event: 'climb'});
+ assert.equal(result.rows[0].makeup, '');
+ assert.equal(exams.rows[0].at(-1), '補測日期');
+ assert.deepEqual(exams.rows[1].slice(0, 18), old);
 });

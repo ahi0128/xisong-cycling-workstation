@@ -11,11 +11,14 @@ function sheet(rows) {
   rows,
   getLastRow: () => rows.length,
   getMaxRows: () => 1000,
+  getMaxColumns: () => 26,
+  insertColumnsAfter() {},
   getDataRange: () => ({getDisplayValues: () => rows.map(r => r.map(String)), getValues: () => rows}),
   setFrozenRows() {},
   getRange(row, col, count, width) {
    return {
-    getDisplayValues: () => rows.slice(row - 1, row - 1 + count).map(r => r.slice(col - 1, col - 1 + width).map(String)),
+    getDisplayValues: () => rows.slice(row - 1, row - 1 + count).map(r => Array.from({length: width}, (_, j) => String(r[col - 1 + j] ?? ''))),
+    setValue(value) { rows[row - 1] = rows[row - 1] || []; rows[row - 1][col - 1] = value; return this; },
     setNumberFormat() { return this; },
     setDataValidation() { return this; },
     setValues(values) {
