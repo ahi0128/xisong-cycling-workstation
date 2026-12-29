@@ -824,13 +824,21 @@ function weeklyAutoPublish_(weekEnd, props) {
   return workstationLocked_(() => {
     const store = SpreadsheetApp.openById(bookId);
     // 同一週重跑時（例如週中先同步、週日再同步），資料較新的已發布週報也一併更新；下週重點保留。
+    // 同一天重新產生（例如修正週報程式後重跑）且內容不同時也更新。
     const published = weeklySheetRows_(workstationSheet_(store,'已發週報',WEEKLY_REPORTS));
-    const publishedAsOf = item => {
+    const publishedReport = item => {
       const row = published.find(r => r[0] === item.email && r[1] === item.id && r[2] === weekEnd);
-      try { return row ? String(JSON.parse(row[3]).asOf || '') : ''; } catch (_) { return ''; }
+      try { return row ? JSON.parse(row[3]) : null; } catch (_) { return null; }
+    };
+    const newer = item => {
+      const old = publishedReport(item);
+      const asOf = String(item.report?.asOf || ''), oldAsOf = String(old?.asOf || '');
+      if (asOf !== oldAsOf) return asOf > oldAsOf;
+      const {coachNote, ...previous} = old || {};
+      return JSON.stringify(weeklyCleanReport_(item.report)) !== JSON.stringify(previous);
     };
     const ready = weeklyCandidates_(store, weekEnd, props).filter(item => item.status === 'ready' ||
-      (item.status === '已發布' && String(item.report?.asOf || '') > publishedAsOf(item)));
+      (item.status === '已發布' && newer(item)));
     return weeklyPublishSelections_(store, weekEnd, ready.map(item => ({...item, note:null})));
   });
 }

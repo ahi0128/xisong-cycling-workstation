@@ -333,6 +333,14 @@ test('a later run for the same week updates the published report and keeps the c
  assert.equal(reports[0].asOf,'2026-11-29');
  assert.equal(reports[0].coachNote,'照計畫執行');
  assert.equal(send([{...queueDraft('i1','甲'),asOf:'2026-11-29'}]).published,0);
+ // 同一天修正後重跑：內容不同就更新已發布的週報，下週重點保留；再送一次相同內容不重複發布。
+ assert.equal(send([{...queueDraft('i1','甲'),asOf:'2026-11-29',plan:'116全中運｜公路組'}]).published,1);
+ const corrected = call(1,'weekly.self').reports;
+ assert.equal(corrected[0].plan,'116全中運｜公路組');
+ assert.equal(corrected[0].coachNote,'照計畫執行');
+ assert.equal(send([{...queueDraft('i1','甲'),asOf:'2026-11-29',plan:'116全中運｜公路組'}]).published,0);
+ // 較舊的資料不會蓋掉較新的已發布週報。
+ assert.equal(send([{...queueDraft('i1','甲'),asOf:'2026-11-27',plan:'舊'}]).published,0);
 });
 
 test('daily alerts: signed ingest, coach-only reading, resolve survives a same-day rerun', () => {
