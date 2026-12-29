@@ -227,7 +227,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <div class="card">
 <h2>術科成績</h2>
 <div style="display:flex;gap:.75rem;align-items:end;flex-wrap:wrap">
-<label>測驗日期<input id="examDate" type="date" required></label>
+<p>查閱舊成績時，請選擇原測驗日期與項目，再按「開啟場次」。輸入後請按「儲存草稿」或「確認成績」。</p><label>測驗日期<input id="examDate" type="date" required></label>
 <label>測驗項目<select id="examEvent"><option value="climb">中央社區爬坡</option><option value="sprint">土地公廟 300 公尺上坡衝刺</option></select></label>
 <button id="examOpen" type="button" class="primary">開啟場次</button>
 </div>
@@ -2856,7 +2856,7 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
     date:scene.date,event:scene.event,revision:scene.revision,...rules,confirm:finalize,
     entries:scene.rows.map(({name,status,time,note})=>({name,status,time,note}))
    });
-   show({...scene,...rules,...result});report(finalize?'成績已確認並鎖定。':'草稿已存入雲端。');
+   show({...scene,...rules,...result});report(scene.date+'｜'+labels[scene.event]+'｜'+(finalize?'成績已確認並鎖定。':'草稿已存入雲端。'));
   });
  };
 })();
