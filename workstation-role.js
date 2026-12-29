@@ -1,5 +1,22 @@
 // Set window.workstationRoleConfig to {clientId, endpoint} before loading this script.
 (() => {
+ // Parent sign-in uses this registered callback, then returns to the parent portal.
+ // A parent authorization code is never exchanged through the workstation login.
+ const parentFlowKey='xisong-parent-signin';
+ const parentCallback=new URLSearchParams(location.search);
+ if(parentCallback.has('code')||parentCallback.has('error')){
+  let parentFlow=null;
+  try{parentFlow=JSON.parse(sessionStorage.getItem(parentFlowKey)||'null');}catch{}
+  if(parentFlow&&typeof parentFlow.state==='string'&&parentCallback.get('state')===parentFlow.state&&
+     Number.isFinite(parentFlow.created)&&Date.now()-parentFlow.created>=0&&Date.now()-parentFlow.created<600000){
+   const destination=new URL('https://ahi0128.github.io/xisong-cycling-parent/');
+   for(const key of ['code','state','error','error_description'])if(parentCallback.has(key))destination.searchParams.set(key,parentCallback.get(key));
+   destination.hash='attendance-info';
+   const message=document.getElementById('ledgerSource');if(message)message.textContent='正在返回家長查詢頁…';
+   location.replace(destination.href);
+   return;
+  }
+ }
  const config = {clientId:"724575578653-0h3khvta20slmhrcp3dj5mn8g973k543.apps.googleusercontent.com",endpoint:"https://script.google.com/macros/s/AKfycbyo3sYe-g2pTz5I7TBYchMLA0dsAxuM2bKeaOIAkhQ30AOLEjHQFkcFavihKR9RF6cBug/exec"};
  if (!config?.clientId || !config?.endpoint) { $('loadCloud').hidden=false; return; }
  const endpoint = new URL(config.endpoint);
