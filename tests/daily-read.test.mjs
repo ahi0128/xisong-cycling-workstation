@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {build, check} from '../daily/build.mjs';
 
-const sample = () => ({date:'2026-01-01', category:'訓練研究', title:'標題', lead:'摘要', keyPoints:['一','二','三'], body:['甲','乙'],
+const sample = () => ({date:'2026-01-01', category:'基礎知識', title:'標題', lead:'摘要', keyPoints:['一','二','三'], body:['甲','乙'],
  forRiders:['丙'], forParents:'丁', caution:'戊', sources:[{title:'T', publisher:'P', url:'https://example.com/a', published:'2026-01'}]});
 test('valid report passes', () => { check(sample(), '2026-01-01.json'); });
 for (const [name, change] of Object.entries({

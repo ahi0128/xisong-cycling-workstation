@@ -92,11 +92,10 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <div class="nav-group"><button data-view="home" hidden aria-pressed="false">待辦總覽</button></div>
 <div class="nav-group" role="group" aria-label="帳務"><span class="nav-label">帳務</span><button data-view="ledger" hidden aria-pressed="true">收支帳本</button><button data-view="dues" hidden aria-pressed="false">隊費繳納</button></div>
 <div class="nav-group" role="group" aria-label="隊務"><span class="nav-label">隊務</span><button id="openBrief" type="button" hidden>今日交接</button><button data-view="attendance" hidden aria-pressed="false">差勤</button><button data-view="contacts" hidden aria-pressed="false">通訊錄</button><button data-view="equipment" hidden aria-pressed="false">器材借用</button><button data-view="exams" hidden aria-pressed="false">術科成績</button><button id="openExamSelf" type="button" hidden>我的成績與差勤</button></div>
-<div class="nav-group" role="group" aria-label="訓練"><span class="nav-label">訓練</span><button data-view="daily" aria-pressed="false">每日一讀</button><button id="openTrainingMode" type="button">訓練模式</button><button id="openTrainingPlan" type="button" hidden>全中運訓練規劃</button><button id="openWeeklyReport" type="button" hidden>我的週報</button><button id="openAlerts" type="button" hidden>選手警訊</button><button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></div>
+<div class="nav-group" role="group" aria-label="訓練"><span class="nav-label">訓練</span><button id="openTrainingMode" type="button">訓練模式</button><button id="openTrainingPlan" type="button" hidden>全中運訓練規劃</button><button id="openWeeklyReport" type="button" hidden>我的週報</button><button id="openAlerts" type="button" hidden>選手警訊</button><button id="openWeeklyCoach" type="button" hidden>發布選手週報</button></div>
 <div class="nav-group" role="group" aria-label="賽事"><span class="nav-label">賽事</span><button data-view="team" aria-pressed="false">車隊參賽</button><button data-view="domestic" aria-pressed="false">國內賽事</button><button data-view="international" aria-pressed="false">國際賽事</button></div>
 </nav>
-<p id="dailyTeaser" hidden style="margin:0 0 1rem;padding:.6rem .9rem;background:#fff;border:1px solid #cddaf0;border-radius:12px"></p>
-<section id="dailyRead" hidden aria-label="每日一讀"></section>
+<div id="dailyRead"></div>
 <section id="home" hidden aria-labelledby="homeTitle">
 <div class="home-head"><h2 id="homeTitle">待辦總覽</h2><p id="homeUpdated" role="status"></p></div>
 <div class="home-grid">
@@ -1220,9 +1219,6 @@ async function switchView(view){
  $('attendance').hidden=view!=='attendance';
  $('contacts').hidden=view!=='contacts';
  $('races').hidden=!Object.hasOwn(raceViews,view);
- $('dailyRead').hidden=view!=='daily';
- $('dailyTeaser').hidden=view==='daily'||!$('dailyTeaser').childNodes.length;
- if(view==='daily'){await window.dailyRead.mount($('dailyRead'));return}
  if(view==='home'){await loadHome();return}
  if(view==='exams'){if(!$('exams').hidden)$('exams').dispatchEvent(new Event('workstation-exams-open'));return}
  if(view==='contacts'){await loadContacts();return}
@@ -2516,17 +2512,12 @@ async function init(){
 }
 init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認網站儲存空間可用。','status','error'));
 </script>
-<script src="daily-read.js?v=1"></script>
+<script src="daily-read.js?v=2"></script>
 <script>
-// 最新一篇的標題放在功能列下方，不用登入也看得到。
-window.dailyRead.index().then(([latest])=>{
- if(!latest)return;
- const open=document.createElement('button');open.type='button';open.textContent='閱讀';open.style.marginLeft='.5rem';
- open.onclick=()=>void switchView('daily');
- const label=document.createElement('strong');label.textContent='每日一讀 ';
- $('dailyTeaser').append(label,latest.date.slice(5).replace('-','/')+'｜'+latest.title,open);
- $('dailyTeaser').hidden=activeView==='daily';
-}).catch(()=>{});
+// 登入後直接在功能列下方看到。點選其他功能時收成一行標題，避免擋住工作畫面。
+window.dailyRead.mount($('dailyRead')).then(card=>{
+ if(card)$('workstationNav').addEventListener('click',event=>{if(event.target.closest('button'))card.open=false});
+});
 </script>
 <script src="equipment-photos.js?v=2"></script>
 <script src="finance-review.js?v=server-report"></script>
@@ -2590,7 +2581,7 @@ window.dailyRead.index().then(([latest])=>{
 <script src="weekly-queue.js?v=6"></script>
 <script src="training-plan.js?v=2"></script>
 <script src="browser-open.js?v=1"></script>
-<script src="workstation-role.js?v=daily-7"></script>
+<script src="workstation-role.js?v=daily-8"></script>
 <dialog id="examSelfDialog" aria-labelledby="examSelfTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
  <h2 id="examSelfTitle">我的成績與差勤</h2>

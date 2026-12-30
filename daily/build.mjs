@@ -2,7 +2,7 @@
 import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
-export const CATEGORIES = ['訓練研究','運動新知','賽事消息','選手車壇','裝備安全'];
+export const CATEGORIES = ['基礎知識','訓練新知','賽事消息','選手車壇','裝備安全'];
 const KEYS = ['date','category','title','lead','keyPoints','body','forRiders','forParents','caution','sources'];
 export function check(report, name) {
  const fail = message => { throw new Error(name + '：' + message); };
