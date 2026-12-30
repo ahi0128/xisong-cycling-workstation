@@ -45,3 +45,11 @@
 內容存放在 Apps Script 專案的 `TrainingPlan.html`，**不可放進任何公開 repo**。修改規劃時，先更新該檔，再將原有部署更新為新版本。
 
 本機權限測試：`node --test tests/training-plan-access.test.cjs`。
+
+### 家長頁（須登入）
+
+家長頁的隊費說明等內容放在 Apps Script 專案的 `ParentPortal.html`，**不可放進任何公開 repo**。登入後由 `parent.portal` 回傳全隊共用內容，`parent.attendance` 只回傳該帳號登記的孩子。
+
+家長月報存放在正式帳簿的「家長月報」工作表。第一次開啟家長頁或發布月報時會自動建立，並依帳簿重建 2026-11 起的月份。發布不再需要 `PARENT_REPORT_GITHUB_TOKEN`。
+
+本機權限測試：`node --test tests/parent-portal.test.cjs`。

@@ -11,7 +11,6 @@
      Number.isFinite(parentFlow.created)&&Date.now()-parentFlow.created>=0&&Date.now()-parentFlow.created<600000){
    const destination=new URL('https://ahi0128.github.io/xisong-cycling-parent/');
    for(const key of ['code','state','error','error_description'])if(parentCallback.has(key))destination.searchParams.set(key,parentCallback.get(key));
-   destination.hash='attendance-info';
    const message=document.getElementById('ledgerSource');if(message)message.textContent='正在返回家長查詢頁…';
    location.replace(destination.href);
    return;

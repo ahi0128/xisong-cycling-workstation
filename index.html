@@ -112,7 +112,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <div id="totals" class="summary-tiles" aria-live="polite"></div>
 <div class="sync-bar" id="syncBar" hidden>
 <span id="syncState" class="sync-badge">比對中…</span>
-<form id="publish"><label id="tokenField">GitHub 發布權杖<input id="publishToken" type="password" autocomplete="off" spellcheck="false"></label></form>
+<form id="publish"><label id="tokenField" hidden>GitHub 發布權杖<input id="publishToken" type="password" autocomplete="off" spellcheck="false"></label></form>
 <button type="submit" form="publish" id="openPublish" class="primary">發布此月到家長頁</button>
 </div>
 <p id="publishStatus" role="status"></p>
@@ -151,7 +151,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <h3 id="publishHeading">發布月報到家長頁</h3>
 <p id="publishPreview"></p><p id="publicDetails"></p>
 <p id="tokenStatus" role="status"></p><button id="forgetToken" type="button" hidden>清除本分頁權杖</button>
-<details><summary>如何取得發布權杖？</summary>
+<details><summary>如何取得賽程發布權杖？</summary>
 <p>在 GitHub 建立細粒度權杖，選擇 <code>xisong-cycling-parent</code>，並將 <strong>Contents</strong> 設為 <strong>Read and write</strong>。同一個分頁貼一次即可重複使用。重新整理或關閉分頁後，須重新輸入。</p>
 <p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">到 GitHub 建立發布權杖</a></p>
 </details>
@@ -176,7 +176,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 <p>匯出所選月份的摘要。若已有家長月報檔，可先選取它以保留其他月份。</p>
 <label>既有月報檔（選填）<input id="existing" type="file" accept=".json,application/json"></label>
 <button type="button" id="summary">下載月報摘要</button>
-<p>要手動發布，可用下載的摘要取代家長版儲存庫的 <code>ledger-summary.json</code>。</p>
+<p>下載的摘要僅供離線核對。請勿上傳到公開的 GitHub 儲存庫。</p>
 </details>
 </section></details></div>
 <section id="dues" hidden>
@@ -322,7 +322,7 @@ header button:focus-visible,header a:focus-visible{outline-color:#b8d3ff}
 </form>
 </dialog>
 </section><section id="races" hidden><h2 id="raceTitle"></h2><p id="teamRaceParentLink"><a href="https://ahi0128.github.io/xisong-cycling-parent/#team-calendar" target="_blank" rel="noopener noreferrer">查看家長頁的車隊參賽</a></p>
-<details id="racePublishSettings"><summary>賽程發布設定</summary><label>GitHub 發布權杖（與家長月報共用） <input id="raceToken" type="password" autocomplete="off" spellcheck="false"></label></details>
+<details id="racePublishSettings"><summary>賽程發布設定</summary><label>GitHub 發布權杖 <input id="raceToken" type="password" autocomplete="off" spellcheck="false"></label></details>
 <p id="raceStatus" role="status" hidden></p><div id="raceList"></div></section>
 <dialog id="briefDialog" aria-labelledby="briefTitle">
 <div class="brief-head"><h2 id="briefTitle">今日交接</h2><button id="briefClose" type="button">關閉</button></div>
@@ -534,23 +534,15 @@ function renderTotals(value){
  }
 }
 // Compare the ledger with what the parent page currently shows.
-const parentSummarySources=[
- ['https://api.github.com/repos/ahi0128/xisong-cycling-parent/contents/ledger-summary.json?ref=main',{Accept:'application/vnd.github.raw+json'}],
- ['https://ahi0128.github.io/xisong-cycling-parent/ledger-summary.json',{}]
-];
 let publishedReports, publishedLoad;
 function refreshPublished(){
  publishedLoad=(async()=>{
-  for(const [url,headers] of parentSummarySources){
-   try{
-    const response=await fetch(url,{headers,cache:'no-store'});
-    if(!response.ok)continue;
-    const reports=(await response.json()).reports;
-    if(Array.isArray(reports)){publishedReports=reports;return reports}
-   }catch{}
-  }
-  publishedReports=null;
-  return null;
+  try{
+   if(!window.workstationRole?.can('report.read'))throw new Error('Sign-in required');
+   const {reports}=await window.workstationRole.request('report.read');
+   publishedReports=Array.isArray(reports)?reports:null;
+  }catch{publishedReports=null}
+  return publishedReports;
  })();
  return publishedLoad;
 }
@@ -1309,8 +1301,8 @@ let rememberedToken='';
 function rememberToken(token){
  rememberedToken=token;
  $('forgetToken').hidden=!token;
- $('tokenField').hidden=Boolean(token)||canPublishFromWorkstation();
- $('tokenStatus').textContent=token?'此分頁已記住權杖，下次可直接發布。':'要發布家長月報，請在上方貼上 GitHub 發布權杖。平常登記收支不需要權杖。';
+ $('tokenField').hidden=true;
+ $('tokenStatus').textContent=token?'此分頁已記住權杖，下次可直接發布。':'發布家長月報請先登入工作站，不需要 GitHub 權杖。';
 }
 let autoSession=null;
 let autoTimer;
@@ -1395,58 +1387,17 @@ async function verifyPublicationBase(reports,month,values,details){
   throw new Error('已保留家長頁原月報。這個瀏覽器的帳本和已發布版本不一致，請使用原裝置的完整帳本核對。');
  }
 }
-async function publishMonth(token,month,values,details,{fromCloud=false}={}){
- const endpoint='https://api.github.com/repos/ahi0128/xisong-cycling-parent/contents/ledger-summary.json';
- const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
- const maxAttempts=fromCloud?3:1;
- for(let attempt=1;attempt<=maxAttempts;attempt++){
-  const current=await fetch(endpoint+'?ref=main',{headers,cache:'no-store',redirect:'error'});
-  if(!current.ok)throw new Error('無法讀取 GitHub 月報（'+current.status+'）。請確認權杖及儲存庫權限。');
-  const file=await current.json();
-  if(file.encoding!=='base64'||!file.sha)throw new Error('無法驗證現有月報版本。');
-  const source=new TextDecoder().decode(Uint8Array.from(atob(file.content),character=>character.charCodeAt(0)));
-  const reports=JSON.parse(source).reports;
-  let ledger;
-  if(fromCloud){
-   ledger=await loadCloudLedger();
-   ({values,details}=buildCloudMonth(ledger.rows,month,ledger.opening));
-  }
-  const report=mergeReport(reports,month,values,details);
-  if(ledger){
-   for(const later of report.reports.filter(item=>item.month>month)){
-    const {values:balance}=buildCloudMonth(ledger.rows,later.month,ledger.opening);
-    later.opening=balance.opening/100;
-    later.closing=(balance.opening+Math.round(later.income*100)-Math.round(later.expense*100))/100;
-   }
-  }
-  if(!fromCloud)await verifyPublicationBase(reports,month,values,details);
-  const payload=new TextEncoder().encode(JSON.stringify(report,null,2)+'\n');
-  const content=btoa(Array.from(payload,byte=>String.fromCharCode(byte)).join(''));
-  const result=await fetch(endpoint,{
-   method:'PUT',headers:{...headers,'Content-Type':'application/json'},redirect:'error',
-   body:JSON.stringify({branch:'main',sha:file.sha,message:'Publish ledger summary with notes for '+month,content})
-  });
-  if(result.status===409&&attempt<maxAttempts)continue;
-  if(result.status===409)throw new Error('同時有人更新了月報，請重新發布以合併最新資料。');
-  if(!result.ok)throw new Error('GitHub 拒絕發布（'+result.status+'）。請確認 Contents 有寫入權限。');
-  const update=await result.json();
-  const verification=await fetch(endpoint+'?ref='+encodeURIComponent(update.commit.sha),{headers,cache:'no-store',redirect:'error'});
-  if(!verification.ok)throw new Error('GitHub 已接收發布，但暫時無法讀回確認備註。');
-  const saved=await verification.json();
-  const decoded=new TextDecoder().decode(Uint8Array.from(atob(saved.content),character=>character.charCodeAt(0)));
-  if(decoded!==new TextDecoder().decode(payload))throw new Error('GitHub 回讀的月報與送出內容不同。');
-  try{
-   await storage('readwrite',store=>store.put(reportFingerprint(report.reports.find(item=>item.month===month)),'published:'+month));
-  }catch(error){console.warn('無法在此瀏覽器保存月報版本。',error);}
-  return update.commit.sha;
- }
+// 月報只存放在正式帳簿並經家長登入後查看，不再寫入公開的 GitHub 儲存庫。
+async function publishMonth(){
+ throw new Error('請先以教練或助理教練帳號登入工作站，再發布家長月報。');
 }
 function canPublishFromWorkstation(){
  return Boolean(window.workstationRole?.can('report.publish'));
 }
 document.addEventListener('workstation-role-changed',()=>{
  const backend=canPublishFromWorkstation();
- $('tokenField').hidden=backend||Boolean(rememberedToken);
+ publishedLoad=undefined;publishedReports=undefined;
+ $('tokenField').hidden=true;
  $('tokenStatus').hidden=backend;
 });
 async function publishOfficialMonth(month, values, details){
@@ -1456,13 +1407,7 @@ async function publishOfficialMonth(month, values, details){
   refreshPublished().then(updateSync);
   return true;
  }
- const token=$('publishToken').value.trim()||rememberedToken;
- if(!token)return false;
- await publishMonth(token,month,values,details,{fromCloud:true});
- rememberToken(token);
- $('publishToken').value='';
- refreshPublished().then(updateSync);
- return true;
+ return false;
 }
 const duesRateKey='xisong.monthly-dues.v1';
 let cloudDuesRates;
@@ -2468,7 +2413,7 @@ async function init(){
    try{
     feedback('已入帳，正在發布家長月報…');
     if(!await publishOfficialMonth(month,values,details)){feedback('已存入正式帳簿。家長月報待發布。','status','error');return}
-    feedback('已存入正式帳簿並提交家長月報，家長頁會在部署後更新。','status','success');
+    feedback('已存入正式帳簿並更新家長月報。','status','success');
    }catch(error){feedback('已存入正式帳簿。家長月報待發布：'+error.message,'status','error');}
    return;
   }
@@ -2538,24 +2483,17 @@ async function init(){
   const button=$('openPublish');
   if(button.disabled)return;
   if(!$('year').checkValidity()){feedback('請檢查所選月份。','publishStatus','error');return}
-  const token=$('publishToken').value.trim()||rememberedToken;
-  if(!token&&!canPublishFromWorkstation()){$('tokenField').hidden=false;$('publishToken').focus();feedback('請貼上權杖，再按 Enter 發布。','publishStatus','error');return}
+  if(!canPublishFromWorkstation()){feedback('請先以教練或助理教練帳號登入工作站，再發布家長月報。','publishStatus','error');return}
   const month=monthKey();
   button.disabled=true;
   try{
    const ledger=await loadCloudLedger();
    const {values,details}=buildCloudMonth(ledger.rows,month,ledger.opening);
-   if(!confirm('發布 '+month+' 月報？\n'+describe(values)+'\n共 '+details.length+' 筆收支。用途會公開，內部備註不會公開。'+(details.some(row=>row.note)?'\n公開備註預覽：\n'+details.filter(row=>row.note).map(row=>row.category+' ｜ '+row.note).join('\n'):'')))return;
+   if(!confirm('發布 '+month+' 月報？\n'+describe(values)+'\n共 '+details.length+' 筆收支。用途會提供給登入的家長查看，內部備註不會顯示。'+(details.some(row=>row.note)?'\n公開備註預覽：\n'+details.filter(row=>row.note).map(row=>row.category+' ｜ '+row.note).join('\n'):'')))return;
    feedback('發布中…','publishStatus');
-   if(canPublishFromWorkstation()){
-    // Coach/assistant accounts publish through the workstation backend; no GitHub token needed.
-    const result=await window.workstationRole.request('report.publish',{month});
-    if(!result.published?.includes(month))throw new Error('家長月報待發布，請稍後再試。');
-   }else{
-    rememberToken(token);$('publishToken').value='';$('tokenField').hidden=true;
-    await publishMonth(token,month,values,details,{fromCloud:true});
-   }
-   feedback('已發布並讀回確認。家長頁會在一兩分鐘內更新。','publishStatus','success');
+   const result=await window.workstationRole.request('report.publish',{month});
+   if(!result.published?.includes(month))throw new Error('家長月報待發布，請稍後再試。');
+   feedback('已發布。家長登入家長頁即可看到。','publishStatus','success');
    refreshPublished().then(updateSync);
   }catch(error){feedback(error.message,'publishStatus','error')}
   finally{button.disabled=false}
@@ -2635,7 +2573,7 @@ init().catch(()=>feedback('這個瀏覽器無法開啟本機帳本。請確認�
 <script src="weekly-queue.js?v=6"></script>
 <script src="training-plan.js?v=2"></script>
 <script src="browser-open.js?v=1"></script>
-<script src="workstation-role.js?v=line-guard-5"></script>
+<script src="workstation-role.js?v=parent-portal-6"></script>
 <dialog id="examSelfDialog" aria-labelledby="examSelfTitle">
  <form method="dialog"><button type="submit">關閉</button></form>
  <h2 id="examSelfTitle">我的成績與差勤</h2>

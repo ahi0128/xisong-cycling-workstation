@@ -12,8 +12,8 @@ const EQUIPMENT_ACTIONS = ['equipment.read','equipment.register','equipment.borr
 const WORKSTATION_ACCESS = Object.freeze({
   member: [WEEKLY_SELF, 'exam.self', 'brief.read', ...LEAVE_SELF],
   athlete: [WEEKLY_SELF],
-  coach: [WEEKLY_SELF, PLAN_READ, 'alerts.read', 'alerts.resolve', 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'exam.unlock', 'exam.overview', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
-  assistant: [WEEKLY_SELF, PLAN_READ, 'alerts.read', 'alerts.resolve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  coach: [WEEKLY_SELF, PLAN_READ, 'alerts.read', 'alerts.resolve', 'weekly.publish', 'weekly.disable', 'weekly.preview', 'weekly.inspect', 'weekly.stage', 'weekly.approve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'exam.unlock', 'exam.overview', 'report.publish', 'report.read', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
+  assistant: [WEEKLY_SELF, PLAN_READ, 'alerts.read', 'alerts.resolve', 'attendance.read', 'attendance.write', 'ledger.read', 'dues.read', 'contacts.read', 'exam.read', 'exam.save', 'report.publish', 'report.read', ...LEAVE_REVIEW, ...BRIEF_ACTIONS, ...EQUIPMENT_ACTIONS],
   secretary: [WEEKLY_SELF, PLAN_READ, 'exam.self', 'attendance.read', 'attendance.write', 'brief.read', 'leave.board', ...LEAVE_SELF],
   captain: [WEEKLY_SELF, PLAN_READ, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
   deputy: [WEEKLY_SELF, PLAN_READ, 'exam.self', 'attendance.read', 'attendance.write', ...BRIEF_ACTIONS, 'leave.board', ...LEAVE_SELF],
@@ -33,7 +33,7 @@ function doPost(event) {
     if (request.action === 'alerts.ingest') return workstationJson_(alertsIngest_(request, props));
     if (body.length > 32000 && request.action !== 'weekly.stage') return workstationJson_({error:'invalid_request'});
     const cache = CacheService.getScriptCache();
-    if (['parent.login','parent.attendance','parent.logout'].includes(request.action))
+    if (['parent.login','parent.portal','parent.attendance','parent.logout'].includes(request.action))
       return workstationJson_(parentAttendance_(request, props, cache));
     if (request.action === 'login') {
       const email = workstationExchange_(request, props);
@@ -82,6 +82,8 @@ function doPost(event) {
       return workstationJson_(alertsCoach_(request, props, email));
     if (request.action === 'exam.overview') return workstationJson_(workstationExamOverview_(request, props));
     if (request.action.startsWith('exam.')) return workstationJson_(workstationExam_(request, props));
+    if (request.action === 'report.read')
+      return workstationJson_({reports:parentReports_(SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID')))});
     if (request.action === 'report.publish') return workstationJson_(requestWorkstationReport_(request.month, props));
     if (!request.action.startsWith('attendance.')) return workstationJson_(workstationFeature_(request, profile, props));
     if (!workstationValidDate_(request.date) || !WORKSTATION_SESSIONS.includes(request.period))
@@ -387,8 +389,10 @@ function workstationLocked_(callback) {
   }
 }
 
-const WORKSTATION_REPORT_ENDPOINT = 'https://api.github.com/repos/ahi0128/xisong-cycling-parent/contents/ledger-summary.json';
-const WORKSTATION_REPORT_TOKEN = 'PARENT_REPORT_GITHUB_TOKEN';
+// 家長月報存放在正式帳簿的「家長月報」工作表，只經登入後的後端回傳，不再寫入公開的 GitHub repo。
+const PARENT_REPORT_SHEET = '家長月報';
+const PARENT_REPORT_HEADERS = ['月份','月報資料','發布時間'];
+const PARENT_REPORT_FIRST_MONTHS = ['2026-11','2026-12'];
 const WORKSTATION_REPORT_QUEUE = 'PARENT_REPORT_PENDING_MONTHS';
 const WORKSTATION_REPORT_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -397,7 +401,6 @@ function requestWorkstationReport_(month, props) {
   return workstationLocked_(() => {
     const pending = JSON.parse(props.getProperty(WORKSTATION_REPORT_QUEUE)||'[]');
     if (!pending.includes(month)) props.setProperty(WORKSTATION_REPORT_QUEUE,JSON.stringify([...pending,month].sort()));
-    if (!props.getProperty(WORKSTATION_REPORT_TOKEN)) return {error:'report_not_configured'};
     try {
       return {published:publishWorkstationReports_(props)};
     } catch (_) {
@@ -409,38 +412,38 @@ function requestWorkstationReport_(month, props) {
 // Optional clock trigger runs under the owner's account and only retries previously queued reports.
 function retryParentReports() {
   const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty(WORKSTATION_REPORT_TOKEN)||!props.getProperty(WORKSTATION_REPORT_QUEUE)) return;
+  if (!props.getProperty(WORKSTATION_REPORT_QUEUE)) return;
   workstationLocked_(()=>publishWorkstationReports_(props));
 }
 
+function parentReports_(book) {
+  if (!book.getSheetByName(PARENT_REPORT_SHEET)) return [];
+  const sheet = workstationSheet_(book, PARENT_REPORT_SHEET, PARENT_REPORT_HEADERS);
+  return sheet.getDataRange().getDisplayValues().slice(1).filter(row => row[0])
+    .map(row => JSON.parse(row[1])).sort((a,b) => a.month.localeCompare(b.month));
+}
+
+// Callers hold the script lock.
 function publishWorkstationReports_(props) {
-  const pending = JSON.parse(props.getProperty(WORKSTATION_REPORT_QUEUE)||'[]');
+  const book = SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+  const current = parentReports_(book);
+  const queued = JSON.parse(props.getProperty(WORKSTATION_REPORT_QUEUE)||'[]');
+  // The first run rebuilds the months already published before the move from GitHub.
+  const pending = current.length ? queued : [...new Set([...PARENT_REPORT_FIRST_MONTHS,...queued])].sort();
   if (!pending.length) return [];
-  const token=props.getProperty(WORKSTATION_REPORT_TOKEN);
-  if (!token) throw new Error('Publication is not configured');
-  const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
-  for(let attempt=0;attempt<3;attempt++){
-    const remote=UrlFetchApp.fetch(WORKSTATION_REPORT_ENDPOINT+'?ref=main',
-      {headers,muteHttpExceptions:true,followRedirects:false});
-    if(remote.getResponseCode()!==200)throw new Error('Unable to read monthly report');
-    const file=JSON.parse(remote.getContentText());
-    if(file.encoding!=='base64'||typeof file.sha!=='string')throw new Error('Invalid report metadata');
-    const current=JSON.parse(Utilities.newBlob(Utilities.base64Decode(file.content.replace(/\s/g,''))).getDataAsString('UTF-8'));
-    const book=SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
-    const next=buildWorkstationReports_(current,pending,book);
-    const body=JSON.stringify(next,null,2)+'\n';
-    if(JSON.stringify(current)!==JSON.stringify(next)){
-      const result=UrlFetchApp.fetch(WORKSTATION_REPORT_ENDPOINT,{method:'put',headers,
-        contentType:'application/json',muteHttpExceptions:true,followRedirects:false,
-        payload:JSON.stringify({branch:'main',sha:file.sha,message:'Publish approved ledger for '+pending.join(', '),
-          content:Utilities.base64Encode(body,Utilities.Charset.UTF_8)})});
-      if(result.getResponseCode()===409)continue;
-      if(result.getResponseCode()!==200)throw new Error('Unable to publish monthly report');
-    }
-    props.deleteProperty(WORKSTATION_REPORT_QUEUE);
-    return pending;
+  const {reports} = buildWorkstationReports_({reports:current}, pending, book);
+  const timestamp = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm');
+  const rows = reports.map(report => [report.month, JSON.stringify(report), timestamp]);
+  if (rows.some(row => row[1].length > 49000)) throw new Error('Monthly report is too large');
+  let sheet = book.getSheetByName(PARENT_REPORT_SHEET);
+  if (!sheet) {
+    sheet = book.insertSheet(PARENT_REPORT_SHEET);
+    sheet.getRange(1, 1, 1, 3).setValues([PARENT_REPORT_HEADERS]);
   }
-  throw new Error('Monthly report changed during publication');
+  // Months are never removed, so writing every row in place leaves no stale rows behind.
+  sheet.getRange(2, 1, rows.length, 3).setNumberFormat('@').setValues(rows);
+  props.deleteProperty(WORKSTATION_REPORT_QUEUE);
+  return pending;
 }
 
 function buildWorkstationReports_(current,pending,book) {
@@ -1408,6 +1411,7 @@ function parentAttendance_(request, props, cache) {
  start.setUTCDate(start.getUTCDate()+6);
  const weekEnd=start.toISOString().slice(0,10);
  const book=SpreadsheetApp.openById(props.getProperty('WORKSTATION_BOOK_ID'));
+ if(request.action==='parent.portal')return parentPortal_(book,props);
  const latest=new Map();
  const log=book.getSheetByName('學生差勤');
  for(const [date,period,name,status] of log?log.getDataRange().getDisplayValues().slice(1):[]){
@@ -1433,4 +1437,21 @@ function parentAttendance_(request, props, cache) {
   try{exams=workstationExamSelf_({name},props).results||[];}catch(_){examError=true;}
   return {name,rows,deduction:rows.reduce((sum,r)=>sum+r.deduction,0),exams,examError};
  })};
+}
+
+// 家長頁內部內容（隊費說明等）放在私人 Apps Script 專案的 ParentPortal.html，不可放進公開 repo。
+// 這裡只回傳全隊共用內容；孩子的差勤與成績仍由 parent.attendance 依登入帳號篩選。
+function parentPortal_(book,props) {
+ let html;
+ try{html=HtmlService.createHtmlOutputFromFile('ParentPortal').getContent();}
+ catch(_){return {error:'portal_not_configured'};}
+ let reports=null;
+ try{
+  reports=parentReports_(book);
+  if(!reports.length){
+   const seeded=workstationLocked_(()=>publishWorkstationReports_(props));
+   reports=Array.isArray(seeded)?parentReports_(book):null;
+  }
+ }catch(_){reports=null;}
+ return {html,reports};
 }
