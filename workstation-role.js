@@ -23,7 +23,7 @@
  const redirect = location.origin + location.pathname;
  const storageKey = 'xisong-role-signin';
  let session, coachRole=false, allowedActions=[];
- const publicViews=['team','domestic','international'];
+ const publicViews=['team','domestic','international','daily'];
  const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
   .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
  const random = () => encode(crypto.getRandomValues(new Uint8Array(32)));
