@@ -53,3 +53,9 @@
 家長月報存放在正式帳簿的「家長月報」工作表。第一次開啟家長頁或發布月報時會自動建立，並依帳簿重建 2026-11 起的月份。發布不再需要 `PARENT_REPORT_GITHUB_TOKEN`。
 
 本機權限測試：`node --test tests/parent-portal.test.cjs`。
+
+### 每日一讀
+
+每天一篇運動訓練或自由車摘要，資料與規則見 `daily/README.md`。工作站不用登入即可閱讀，家長頁登入後閱讀。
+
+測試：`node --test tests/daily-read.test.mjs`。
