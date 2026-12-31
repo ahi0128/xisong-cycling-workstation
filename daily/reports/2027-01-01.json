@@ -1,0 +1,50 @@
+{
+  "date": "2027-01-01",
+  "category": "賽事消息",
+  "title": "雨夜泥地大戰：范阿爾特、布蘭德奪冠",
+  "lead": "12 月 30 日，比利時迪海姆舉行越野公路車夜間賽。雨水把場地變成爛泥，范阿爾特和布蘭德分別拿下男、女菁英組冠軍。",
+  "keyPoints": [
+    "男子組：比利時的范阿爾特（Wout van Aert）以 58 分 08 秒奪冠，領先第二名 34 秒。",
+    "女子組：荷蘭的布蘭德（Lucinda Brand）奪冠，領先第二名 44 秒。",
+    "范阿爾特起跑時排在第二排，一開始沒有領先，第 3 圈才加速甩開對手。",
+    "女子組的皮特斯（Puck Pieterse）途中摔車，之後繼續追趕，最後拿到第二名。"
+  ],
+  "body": [
+    "越野公路車（cyclo-cross）是在短圈賽道上繞圈的比賽，一圈大約 2.5 到 3.5 公里，路面有柏油、泥土、沙坑和斜坡。遇到障礙板或階梯，多數選手會下車，提著車跑過去再跳上車。車子看起來像公路車，但輪胎較寬、有顆粒，比較能抓住泥地。",
+    "男子組一共騎 8 圈。起跑後場面混亂，後方還有多人摔成一團。范阿爾特先慢慢追到前面，第 2 圈接上領先的選手，第 3 圈開始獨走。他賽後說，這種場地很難找到好走的路線，也很難不出錯。第二名是魏瑟爾（Joran Wyseure），第三名是凱珀斯（Gerben Kuypers）。",
+    "女子組的布蘭德很早就取得領先，之後差距越拉越大。前三名都是荷蘭選手，第三名是范艾芬（Aniek van Alphen）。這項比賽屬於 Superprestige 系列賽，在比利時歲末的密集賽期中登場，現場有大批觀眾在夜裡加油。"
+  ],
+  "forRiders": [
+    "起跑位置不理想，不代表比賽結束。先穩住、看清楚狀況，再找機會往前。",
+    "出現失誤後，把注意力放回下一個彎。如果真的摔車，要先確認身體和車子都沒問題。",
+    "看比賽影片時，可以觀察選手過彎前看哪裡、走哪條線，再和教練討論。"
+  ],
+  "forParents": "可以和孩子一起找比賽精華來看，聊聊選手遇到失誤後怎麼調整心情，比只看名次更有收穫。",
+  "caution": "這是職業選手在封閉場地的比賽，不要在雨天的一般道路上模仿。摔車後若頭部受到撞擊或身體不舒服，應立刻停下並告訴教練，不要硬撐。選手中文名為音譯，各家媒體寫法可能不同。",
+  "sources": [
+    {
+      "title": "Wout van Aert takes second straight win in treacherous Superprestige Diegem",
+      "publisher": "Cyclingnews",
+      "url": "https://www.cyclingnews.com/races/superprestige-diegem-2026/elite-men/results/",
+      "published": "2026-12-30"
+    },
+    {
+      "title": "Van Aert storms to Diegem win as Van der Poel showdown looms",
+      "publisher": "CyclingFlash",
+      "url": "https://cyclingflash.com/news/van-aert-storms-to-diegem-win-as-van-der-poel-showdown-looms",
+      "published": "2026-12-30"
+    },
+    {
+      "title": "Superprestige Diegem: Brand dominates to claim victory",
+      "publisher": "TOUR Magazin",
+      "url": "https://www.tour-magazin.de/en/professional-cycling/latest-news/superprestige-diegem-women-brand-shows-the-competition-how-to-ride-cyclo-cross/",
+      "published": "2026-12-30"
+    },
+    {
+      "title": "What is cyclo-cross?",
+      "publisher": "Cyclingnews",
+      "url": "https://www.cyclingnews.com/features/what-is-cyclo-cross/",
+      "published": "2020-10-05"
+    }
+  ]
+}
